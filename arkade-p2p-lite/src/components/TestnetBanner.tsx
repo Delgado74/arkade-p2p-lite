@@ -1,11 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import { colors } from './ui';
 
 /** Recordatorio permanente de que el APK no toca mainnet ni dinero real. */
 export function TestnetBanner() {
+  const version = Constants.expoConfig?.version ?? '';
   return (
     <View style={styles.banner}>
-      <Text style={styles.badge}>MUTINYNET</Text>
+      <Text style={styles.badge}>
+        MUTINYNET{version ? ` · v${version}` : ''}
+      </Text>
       <Text style={styles.text}>
         Prototipo educativo. No uses fondos reales. Sin árbitro en esta versión.
       </Text>

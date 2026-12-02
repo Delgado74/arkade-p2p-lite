@@ -4,7 +4,6 @@
  */
 import {
   Arkade,
-  EsploraProvider,
   Wallet,
   type Identity,
   type IContractManager,
@@ -42,8 +41,10 @@ export async function openArkadeSession(
 
   const wallet = await Wallet.create({
     identity,
+    // `service` ya resuelve operador, indexer, esplora y emulador. Pasar
+    // además un provider suelto hace que el SDK aborte por configuración
+    // ambigua ("pass either service or ...").
     service,
-    onchainProvider: new EsploraProvider(NETWORK.esploraUrl),
     storage: {
       walletRepository: new SQLiteWalletRepository(executor),
       contractRepository: new SQLiteContractRepository(executor),
