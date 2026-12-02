@@ -1,5 +1,8 @@
 # arkade-p2p-lite
 
+[![Android APK](https://github.com/Delgado74/arkade-p2p-lite/actions/workflows/android.yml/badge.svg)](https://github.com/Delgado74/arkade-p2p-lite/actions/workflows/android.yml)
+[![Escrow artifact](https://github.com/Delgado74/arkade-p2p-lite/actions/workflows/escrow.yml/badge.svg)](https://github.com/Delgado74/arkade-p2p-lite/actions/workflows/escrow.yml)
+
 Cliente Android **client-only** para intercambiar sats por fiat (CUP, USD, EUR)
 usando **Arkade** como escrow y **Nostr** como transporte. Es un prototipo
 educativo en **mutinynet**; no es producción y no hay mainnet.
@@ -28,6 +31,9 @@ El APK se compila **solo en GitHub Actions** (Node 22, JDK 17, Android SDK):
 1. `Actions -> Escrow artifact -> Run workflow` para verificar el programa
    compilado (`npm run compile:escrow -- --check`).
 2. `Actions -> Android APK -> Run workflow` para generar y descargar el APK.
+
+El artifact `arkade-p2p-lite-debug-*` se descarga desde la página del run, en
+la sección **Artifacts**.
 
 No se commitean `android/`, `node_modules/`, keystores ni archivos `.env`.
 El contrato `contracts/escrow.ark` se copia del escrow oficial de Arkade y no
