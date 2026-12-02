@@ -1,0 +1,329 @@
+# Research: Android P2P Fiat Client with Arkade Escrow
+
+**Date**: 2026-11-30
+**Feature**: [spec.md](./spec.md) | [plan.md](./plan.md)
+
+This document records the technical decisions for the client-only teaching
+prototype. Items marked **Provisional** must be validated by the spike before
+implementation.
+
+## D1. Application stack
+
+**Decision**: Expo 58 + React Native 0.88.1 + React 19.3.1 + TypeScript,
+packaged as an Android APK with `expo prebuild` and Gradle.
+
+**Rationale**: This is the stack already proven by the reference project
+`~/canoark`, which is a real, installable Android APK using
+`@arkade-os/sdk` 0.5.13. There is no DOM and no WebView, so classic XSS does
+not apply. This feature pins `0.5.15` instead: during the Phase 1 spike,
+`0.5.13` rejected the artifacts emitted by `@arkade-os/compiler` 0.1.1
+(`OPERATOR_KEY` versus `EMULATOR_KEY`). `0.5.15` accepts them, and the app
+consumes the compiled `Program` JSON directly (see D13). It gives native access to Android Keystore and SQLite through Expo
+modules, and it avoids the WebView concerns that ruled out Capacitor.
+
+**Alternatives considered**:
+- Capacitor: rejected because it embeds a WebView and a DOM, which the user
+  explicitly wanted to avoid for credential security.
+- Kotlin + Jetpack Compose: the most native option, but it needs a native
+  implementation of Arkade signing and the covenant flow. Too large for v1.
+- Bare React Native without Expo: possible, but Expo's secure store, SQLite,
+  crypto, and prebuild already match the proven reference.
+
+**Residual risk**: The mnemonic is decrypted into the JavaScript runtime while
+the app is unlocked. This is what the reference project does. It removes XSS
+but not a compromised JS runtime. Mitigations: encrypted vault, passphrase,
+optional biometrics, auto-lock, no remote code, no dynamic updates, no secret
+logs, pinned dependencies.
+
+## D2. Arkade SDK boundary
+
+**Decision**: Wrap the SDK behind a small `ArkadeSession` and `EscrowProvider`
+in `src/lib/arkade/` and `src/lib/escrow/`. The UI never imports SDK types
+directly.
+
+**Rationale**: Arkade is still maturing. A narrow boundary isolates SDK changes,
+makes the provider fakeable in tests, and keeps the trade state machine
+independent of the SDK version.
+
+**Pinned versions**:
+- `@arkade-os/sdk` 0.5.15 (0.5.13 is incompatible with compiler 0.1.1 output)
+- `@arkade-os/compiler` 0.1.1 (build-time only)
+- `nostr-tools` 2.24.1 exact (the version pinned by the reference project)
+
+**Validated in Phase 1**: `Arkade.connect` with `{ operatorUrl, emulatorUrl }`
+reaches mutinynet, reports `unilateralExitDelay = 2048` seconds, and
+`client.contract(program, args)` derives a stable `tark1…` address from the
+compiled program. **Provisional**: Confirm that `Arkade.connect` can use the
+Expo SQLite contract repository on-device.
+
+## D3. Escrow model
+
+**Decision**: Use the official `Escrow` contract from the Arkade documentation
+([`/vaults/reference/escrow`](https://docs.arkadeos.com/vaults/reference/escrow)),
+copied byte-for-byte, adapted only by binding our roles:
+
+- `partyA` = sats seller, funds the escrow, receives on cancel and surplus.
+- `partyB` = fiat buyer, receives `amount` on release.
+- `oraclePk` = sats seller, signs the trade-specific release attestation.
+- `timeoutAt` = absolute Unix timestamp, enforced by the operator's enclave
+  clock.
+- `unilateral` = buyer and seller, after the operator's exit delay.
+
+There is no independent arbiter in v1.
+
+**Rationale**: The contract pins the payout scripts, so the funder cannot send
+the escrow to a third party. It also removes the need for the buyer to sign a
+partial transaction: the seller releases when fiat arrives, even if the buyer
+is offline. This is simpler and safer than the raw 3-of-3 multisig that was
+originally proposed.
+
+**Verified contract semantics** (from the official documentation):
+
+- `complete(oracleMsg, oracleSig)` requires a single input, checks
+  `sha256(oracleMsg) == oracleMessageHash`, and verifies the seller's BIP340
+  signature over `oracleMsg` with `checkSigFromStack`. Output 0 pays
+  `partyBScript` at least `amount`; a surplus above 330 sats must go to
+  `partyAScript` on output 1.
+- `cancel()` requires a single input, `checkTime(timeoutAt)` on the operator's
+  enclave clock, and pays the whole input value to `partyAScript`.
+- `unilateral(partyASig, partyBSig)` requires `older(exit)` and both signatures.
+- `oracleMsg` is `bytes32`, so the signed message is the 32-byte SHA-256 of the
+  release text, and `oracleMessageHash` is the SHA-256 of that digest (a double
+  hash of the text).
+- Anyone can submit `complete` or `cancel`; the address pins the destination
+  and the signatures decide the moment.
+
+**Terminology note**: the Arkade documentation calls `partyA` the "buyer"
+because it funds the escrow and receives a refund. Our mapping is by fund flow:
+the sats seller is `partyA` and the fiat buyer is `partyB`. This inversion MUST
+be stated in the UI and in the agreement.
+
+**Alternatives considered**:
+- Raw `VtxoScript` with `MultisigTapscript` 3-of-3 release and
+  `CLTVMultisigTapscript` 2-of-2 refund: still supported, but requires partial
+  signature exchange over Nostr and does not pin destinations in the script.
+- Independent arbiter leaf: explicitly out of scope for v1. The contract can be
+  extended later as a new escrow version.
+
+**Trust model**: Without an arbiter, the fiat buyer relies on the sats seller
+releasing before the timeout. The seller can cancel after the timeout. This is
+inherent to the no-arbiter constraint and MUST be shown in the UI.
+
+## D4. Timeout value
+
+**Decision**: `timeoutAt` is an absolute Unix timestamp, defaulting to **30
+minutes** after the trade terms are agreed, configurable between 10 and 120
+minutes in the educational build.
+
+**Rationale**: The covenant's `cancel` uses `checkTime(timeoutAt)` against the
+operator's enclave clock. A wall-clock timeout is simpler than block heights and
+works with the documented contract. Thirty minutes is long enough to pay fiat
+and release, and short enough for a classroom demo.
+
+**Alternatives considered**:
+- Block heights: the raw CLTV script supports them, but the covenant's
+  `cancel` is time-based and the operator's clock is the reference.
+- 48 hours: realistic for production, too slow for a demo.
+
+**Provisional**: If the emulator enforces a minimum or maximum, use the
+operator's accepted range and document it.
+
+## D5. Order expiry and minimum amount
+
+**Decision**: Default order expiry of **60 minutes**, configurable. Minimum
+trade amount of **500 sats**.
+
+**Rationale**: A short expiry teaches stale-order handling and keeps the book
+clean. The 500-sat floor avoids dust-sized outputs and keeps the escrow
+economically meaningful for a demo.
+
+## D6. Currencies and payment method
+
+**Decision**: Currency is a closed enum: `CUP`, `USD`, `EUR`. Payment method is
+free text with a maximum of 80 characters, trimmed, stripped of control
+characters, and displayed as plain text.
+
+**Rationale**: The maker communicates a preference, not an integration with a
+payment processor. A bounded string avoids injection and layout problems.
+
+## D7. Nostr protocol and library
+
+**Decision**: Use `nostr-tools` 2.24.1 for relay pooling, NIP-69 orders, and
+NIP-17 gift-wrapped DMs. Do not use NDK.
+
+**Rationale**: `nostr-tools` is already pinned by the reference project and is a
+peer of `@arkade-os/swap`. It exposes `nip17.wrapEvent` / `unwrapEvent`, which
+produce and consume kind `1059` gift wraps with an inner kind `14` DM. NDK is
+not proven in this Expo/Hermes stack.
+
+**Order event**: NIP-69 kind `38383`, addressable. Standard tags:
+
+| Tag | Value |
+|---|---|
+| `d` | Local order id |
+| `k` | `sell` or `buy` |
+| `f` | `CUP`, `USD`, or `EUR` |
+| `s` | `pending` |
+| `amt` | Integer sats >= 500 |
+| `fa` | Positive decimal fiat amount |
+| `pm` | Free-text payment method, <= 80 chars |
+| `expires_at` | Unix seconds |
+| `expiration` | Unix seconds for relay deletion |
+| `network` | `mutinynet` |
+| `layer` | `arkade` (extension; other clients ignore it) |
+| `y` | `arkade-p2p` |
+| `z` | `order` |
+
+**DM envelope**: NIP-17 inner kind `14`, content is a versioned JSON object:
+`{v, type, tradeId, orderId, from, body}`.
+
+**Provisional**: Confirm the exact NIP-69 behavior of the chosen relays and the
+NIP-17 self-copy behavior in `nostr-tools` 2.24.1.
+
+## D8. Local persistence
+
+**Decision**: `expo-sqlite` with:
+- the SDK `SQLiteContractRepository` for the escrow contract and its outputs;
+- an app database for orders, trades, escrow agreements, messages, settings,
+  outbox, and cursors.
+
+Use one executor per database file for the whole process, as the reference
+project does. Add versioned migrations.
+
+**Rationale**: The app must survive process death and reconcile on restart. The
+SDK already persists contracts and virtual outputs; the app adds the market and
+trade state. WebView storage is not involved.
+
+**Alternatives considered**:
+- AsyncStorage/JSON files: too fragile for trade state and migrations.
+- A remote database: violates the client-only constraint.
+
+## D9. Secret storage and backup
+
+**Decision**: Derive a mnemonic-backed identity, encrypt it with a user
+passphrase (PBKDF2-HMAC-SHA256, 210,000 iterations, 16-byte salt,
+XChaCha20-Poly1305), and store the encrypted blob in `expo-secure-store` with
+`WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Require the passphrase; offer biometrics as an
+optional convenience. Clear the decrypted mnemonic from memory on lock. Require
+an encrypted backup confirmation before publishing or funding.
+
+**Rationale**: This is the reference project's proven vault design. It keeps the
+mnemonic out of SQLite and out of logs, and it survives device restarts. The
+device remains the trust boundary.
+
+**Provisional**: Confirm the vault works on API 26 and that biometric
+availability checks behave on Android 10 devices.
+
+## D10. Build and release
+
+**Decision**: A GitHub Actions workflow builds the APK. It uses
+`actions/setup-node` (Node 22), `actions/setup-java` (Temurin 17),
+`android-actions/setup-android`, `npm ci`, `npx expo prebuild --platform android
+--clean --no-install`, and `./gradlew assembleDebug`. The APK is uploaded with
+`actions/upload-artifact`. Release signing uses GitHub Secrets and an
+`apksigner` check that the release APK is not debug-signed.
+
+**Rationale**: The user requires all builds in GitHub and no local dependency
+installation. `npm ci` enforces the lockfile. The workflow mirrors the proven
+`~/canoark` build.
+
+**Provisional**: Confirm the current Android SDK platform and build-tools
+available on the runner. The reference workflow falls back from android-37 to
+android-36 automatically.
+
+## D11. Test strategy
+
+**Decision**:
+- Jest 30 + `jest-expo` 58 + `sql.js` for unit and integration tests of order
+  parsing, currency and amount validation, agreement canonicalization and hash,
+  address comparison, state transitions, replay/idempotency, and message
+  envelopes.
+- A Node 22 spike (`scripts/spike-escrow.mjs`) compiles `escrow.ark`, connects
+  to mutinynet, creates the contract, funds it, releases it, and cancels a
+  second escrow after a short timeout.
+- Manual two-device E2E on mutinynet for the full trade and restart recovery.
+
+**Rationale**: The riskiest parts are deterministic and testable without an
+Android emulator. The covenant and operator integration need a real network and
+are covered by the spike and the manual runbook.
+
+## D12. Network and endpoints
+
+**Decision**: Mutinynet only. Endpoints are configuration values with no
+hardcoded mainnet defaults:
+
+| Setting | Value |
+|---|---|
+| operator / indexer | `https://mutinynet.arkade.sh` |
+| emulator | `https://emulator.mutinynet.arkade.sh` |
+| Esplora | `https://mempool.mutinynet.arkade.sh/api` |
+| Arkade explorer | `https://explorer.mutinynet.arkade.sh` |
+| address HRP | `tark` |
+
+The app shows a prominent testnet banner. Mainnet is disabled by a build-time
+flag and a runtime guard. The agreement pins the operator URL, emulator URL,
+exit delay, and operator keys so both peers derive the same contract address.
+
+**Rationale**: This prevents accidental real-funds use and keeps the teaching
+app portable across operators.
+
+## D13. Contract compilation
+
+**Decision**: Keep `contracts/escrow.ark` as the source of truth, copied
+verbatim from the official documentation. Compile it in Node 22 with `compile`
+from `@arkade-os/sdk/compiler` (which loads the optional peer
+`@arkade-os/compiler` 0.1.1). Commit two generated files:
+`contracts/escrow.program.json` (the compiled `Program`, with `bigint` values
+tagged as `{"$bigint":"…"}`) and `contracts/escrow.meta.json` (contract name,
+compiler `artifact.fingerprint`, source `sha256`, and `programHash`). CI
+recompiles and byte-compares both files. The app imports the program, revives
+the tagged `bigint`s, and passes it directly to `client.contract(program,
+args)`; the compiler never runs on the device.
+
+**Rationale**: The compiler is WebAssembly and is not proven in Hermes. Moving
+it to build time removes that risk and makes the output auditable. `compile`
+returns `{ program, artifact, diagnostics }`, and `program` is exactly what
+`client.contract` expects. The SDK root does **not** export
+`programFromArtifact` or `stringifyArtifact` at runtime in 0.5.13 or 0.5.15,
+so committing the `Program` avoids depending on private subpaths.
+`programHash` is part of the escrow agreement, so both peers use the same
+contract.
+
+**Validated in Phase 1**: The compiler emits the expected three functions
+(`complete`, `cancel`, `unilateral`), the artifact fingerprint is stable, and
+the serialized program round-trips through JSON to the same escrow address.
+`escrow.program.json` is therefore the runtime artifact.
+
+**Residual risk**: The compiler emits two `unsigned-spend-path` warnings for
+`complete` and `cancel` because those leaves are gated by the emulator's
+injected `operatorSig`, not by a user signature. That is the documented escrow
+design; the emulator enforces the covenant and the clock.
+
+## D14. Lock and session lifecycle
+
+**Decision**: Lock the app after 2, 5, or 10 minutes in the background (default
+5). On lock, close the Arkade session, clear the decrypted mnemonic and signing
+keys from memory, and keep the encrypted vault. On unlock, rebuild the session
+and reconcile state.
+
+**Rationale**: The reference project uses this pattern. It limits the window in
+which a compromised JS runtime can access keys.
+
+## Open validation checklist
+
+- [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.
+- [x] Derive the same escrow address from the committed program after a JSON
+  round-trip (two independent derivations in the Phase 1 spike).
+- [ ] Create the contract on mutinynet and verify `contract.getUtxos()` after
+  funding.
+- [ ] Release with `complete` using the seller's attestation and verify the
+  buyer receives the sats.
+- [ ] Cancel a second escrow after a short timeout and verify the seller
+  receives the sats.
+- [ ] Confirm that no per-spend fee breaks `complete` or `cancel`.
+- [ ] Confirm the minimum practical timeout accepted by the emulator.
+- [ ] Confirm NIP-69 order visibility and NIP-17 DM delivery through the chosen
+  relays.
+- [ ] Confirm Expo SQLite, SecureStore, and biometrics on API 26+.
+- [ ] Confirm the Android workflow builds without a local Android SDK.
+- [ ] Confirm the APK installs and runs on a physical Android device.

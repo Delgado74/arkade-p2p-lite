@@ -1,0 +1,48 @@
+# Dependencias y artefactos de build
+node_modules/
+.expo/
+dist/
+web-build/
+*.tsbuildinfo
+
+# Android/iOS generados por `expo prebuild`; se reconstruyen en CI
+/android/
+/ios/
+
+# Secretos y credenciales de firma
+.env
+.env.*
+!.env.example
+*.jks
+*.jks.b64
+*.keystore
+*.keystore.b64
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Basura del sistema y editores
+.DS_Store
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.idea/
+
+# Datos locales y configuración de herramientas del entorno
+/.lab/
+/.local/
+/.opencode/
+/opencode.json
+
+# Proyectos de referencia: cada uno tiene su propio repositorio Git
+/arkade-p2p-coordinator/
+/arkade-p2pd/
+/arkade-p2p-nostr/
+
+# Documentos de exploración anteriores al SDD vigente
+/aclaracion.md
+/revisionsdd.md
+/sdd.md
+/PLAN.md
+/scripts/

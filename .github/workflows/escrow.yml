@@ -1,0 +1,114 @@
+name: Escrow artifact
+
+on:
+  pull_request:
+    paths:
+      - 'arkade-p2p-lite/contracts/**'
+      - 'arkade-p2p-lite/scripts/compile-escrow.mjs'
+      - 'arkade-p2p-lite/package.json'
+      - 'arkade-p2p-lite/package-lock.json'
+      - '.github/workflows/escrow.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'arkade-p2p-lite/contracts/**'
+      - 'arkade-p2p-lite/scripts/compile-escrow.mjs'
+      - 'arkade-p2p-lite/package.json'
+      - 'arkade-p2p-lite/package-lock.json'
+      - '.github/workflows/escrow.yml'
+  workflow_dispatch:
+    inputs:
+      run_spike:
+        description: 'Ejecutar el spike contra mutinynet (requiere secretos)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: escrow-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Compile and verify artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: arkade-p2p-lite
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: arkade-p2p-lite/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify committed artifact
+        run: npm run compile:escrow -- --check
+
+  spike:
+    name: Mutinynet spike
+    if: github.event_name == 'workflow_dispatch' && inputs.run_spike
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: verify
+    defaults:
+      run:
+        working-directory: arkade-p2p-lite
+
+    env:
+      SPIKE_SELLER_KEY: ${{ secrets.SPIKE_SELLER_KEY }}
+      SPIKE_BUYER_KEY: ${{ secrets.SPIKE_BUYER_KEY }}
+      SPIKE_SATS: ${{ vars.SPIKE_SATS || '10000' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: arkade-p2p-lite/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Derive escrow address
+        run: npm run spike:escrow -- address
+
+      - name: Fund and release
+        run: |
+          set -euo pipefail
+          npm run spike:escrow -- fund
+          released=0
+          for _ in $(seq 1 30); do
+            if npm run spike:escrow -- complete; then released=1; break; fi
+            sleep 5
+          done
+          test "$released" = "1"
+
+      - name: Fund and cancel
+        env:
+          SPIKE_TRADE_ID: cancel
+        run: |
+          set -euo pipefail
+          export SPIKE_TIMEOUT="$(( $(date +%s) - 60 ))"
+          npm run spike:escrow -- fund
+          cancelled=0
+          for _ in $(seq 1 30); do
+            if npm run spike:escrow -- cancel; then cancelled=1; break; fi
+            sleep 5
+          done
+          test "$cancelled" = "1"

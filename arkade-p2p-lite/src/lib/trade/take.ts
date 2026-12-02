@@ -1,0 +1,395 @@
+/**
+ * Flujo de toma de una orden (US2).
+ *
+ * El taker envía un `take` con su identidad Arkade. El maker responde con
+ * `terms`: los parámetros completos, el hash canónico y la dirección derivada.
+ * El taker reconstruye el acuerdo y bloquea el comercio si algo no coincide.
+ * Ningún fondo se mueve en este módulo.
+ */
+import type { Arkade } from '@arkade-os/sdk';
+import { DEFAULT_OPERATOR_EXIT_DELAY, NETWORK } from '../../constants/network';
+import { toHex } from '../crypto/hash';
+import {
+  buildAgreement,
+  canonicalAgreementJson,
+  parametersHash,
+  type EscrowAgreement,
+} from '../escrow/agreement';
+import { deriveEscrow, escrowPayouts } from '../escrow/derive';
+import { handleRefundedEnvelope } from '../escrow/cancel';
+import { handleFundedEnvelope } from '../escrow/fund';
+import { escrowProgramHash } from '../escrow/provider';
+import { handleReleasedEnvelope } from '../escrow/release';
+import {
+  getAgreement,
+  getOrder,
+  getTrade,
+  insertTrade,
+  nowIso,
+  saveAgreement,
+  updateOrderStatus,
+  updateTrade,
+  type TradeRow,
+} from '../storage/repositories';
+import {
+  fiatSentBodySchema,
+  fundedBodySchema,
+  refundedBodySchema,
+  releasedBodySchema,
+  takeBodySchema,
+  termsBodySchema,
+  tradeEnvelopeSchema,
+  type Order,
+  type TradeEnvelope,
+} from '../validation/schemas';
+import { assertSameFingerprint, assertTimeoutWindow } from './guards';
+import type { DerivedTrade, TradeContext } from './context';
+import { handleFiatSentEnvelope } from './fiatSent';
+import {
+  buildTakeEnvelope,
+  buildTermsEnvelope,
+  tradeIdForOrder,
+  tradeRoles,
+  type TradeRoles,
+} from './roles';
+
+export type { DerivedTrade, TradeContext } from './context';
+
+const nowSeconds = (): number => Math.floor(Date.now() / 1000);
+
+const orderInputFor = (order: Order) => ({
+  id: order.id,
+  side: order.side,
+  sats: order.sats,
+  fiatAmount: order.fiatAmount,
+  currency: order.currency,
+  paymentMethod: order.paymentMethod,
+  expiresAt: order.expiresAt,
+});
+
+function exitDelayFor(client: Arkade): number {
+  return client.serverExitDelay === undefined
+    ? DEFAULT_OPERATOR_EXIT_DELAY
+    : Number(client.serverExitDelay);
+}
+
+function buildAgreementFor(
+  ctx: TradeContext,
+  input: {
+    order: Order;
+    tradeId: string;
+    roles: TradeRoles;
+    sellerArkadePubkey: string;
+    buyerArkadePubkey: string;
+    sellerPayoutAddress: string;
+    buyerPayoutAddress: string;
+    timeoutAt: number;
+  }
+): EscrowAgreement {
+  if (!ctx.client.emulatorKey) {
+    throw new Error('El operador no ofrece un emulador configurado.');
+  }
+  return buildAgreement({
+    tradeId: input.tradeId,
+    orderId: input.order.id,
+    programHash: escrowProgramHash(),
+    satsSellerNostrPubkey: input.roles.satsSellerNostrPubkey,
+    fiatBuyerNostrPubkey: input.roles.fiatBuyerNostrPubkey,
+    satsSellerArkadePubkey: input.sellerArkadePubkey,
+    fiatBuyerArkadePubkey: input.buyerArkadePubkey,
+    releaseAuthorityPubkey: input.sellerArkadePubkey,
+    sellerPayoutAddress: input.sellerPayoutAddress,
+    buyerPayoutAddress: input.buyerPayoutAddress,
+    sats: input.order.sats,
+    timeoutAt: input.timeoutAt,
+    operatorUrl: NETWORK.operatorUrl,
+    emulatorUrl: NETWORK.emulatorUrl,
+    operatorExitDelay: exitDelayFor(ctx.client),
+    operatorServerKey: toHex(ctx.client.serverKey),
+    emulatorKey: toHex(ctx.client.emulatorKey),
+  });
+}
+
+/** Deriva, persiste y devuelve el escrow; nunca fondea. */
+async function persistDerived(
+  ctx: TradeContext,
+  trade: TradeRow,
+  agreement: EscrowAgreement
+): Promise<DerivedTrade> {
+  const derived = deriveEscrow(ctx.client, agreement);
+  const hash = parametersHash(agreement);
+  const payouts = escrowPayouts(ctx.client, agreement);
+  await saveAgreement(
+    ctx.db,
+    trade.id,
+    agreement,
+    canonicalAgreementJson(agreement),
+    hash,
+    {
+      seller: payouts.seller.program,
+      buyer: payouts.buyer.program,
+    },
+    derived.address
+  );
+  await updateTrade(ctx.db, trade.id, {
+    status: 'escrow_derived',
+    escrowAddress: derived.address,
+    escrowAgreementHash: hash,
+    contractProgramHash: agreement.programHash,
+  });
+  return {
+    trade: { ...trade, status: 'escrow_derived', escrowAddress: derived.address },
+    agreement,
+    address: derived.address,
+    parametersHash: hash,
+  };
+}
+
+async function createTradeRow(
+  ctx: TradeContext,
+  order: Order,
+  roles: TradeRoles,
+  tradeId: string,
+  status: TradeRow['status']
+): Promise<TradeRow> {
+  const existing = await getTrade(ctx.db, tradeId);
+  if (existing) return existing;
+
+  const stamp = nowIso();
+  const trade: TradeRow = {
+    id: tradeId,
+    orderId: order.id,
+    satsSellerPubkey: roles.satsSellerNostrPubkey,
+    fiatBuyerPubkey: roles.fiatBuyerNostrPubkey,
+    sats: order.sats,
+    fiatAmount: order.fiatAmount,
+    currency: order.currency,
+    paymentMethod: order.paymentMethod,
+    status,
+    escrowAddress: null,
+    escrowAgreementHash: null,
+    contractProgramHash: null,
+    fundingTxid: null,
+    releaseTxid: null,
+    cancelTxid: null,
+    fundedAt: null,
+    fiatSentAt: null,
+    releasedAt: null,
+    refundedAt: null,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  await insertTrade(ctx.db, trade);
+  return trade;
+}
+
+/** El taker inicia el comercio y envía su identidad Arkade al maker. */
+export async function startTake(
+  ctx: TradeContext,
+  order: Order
+): Promise<TradeRow> {
+  const self = ctx.wallet.nostr.pubkey;
+  if (order.makerPubkey === self) throw new Error('No puedes tomar tu propia orden.');
+  if (order.expiresAt <= nowSeconds()) throw new Error('La orden ya expiró.');
+
+  const tradeId = tradeIdForOrder(order, self);
+  const existing = await getTrade(ctx.db, tradeId);
+  if (order.status !== 'pending' && !existing) {
+    throw new Error('La orden ya no está pendiente.');
+  }
+
+  const roles = tradeRoles(order, self);
+  const trade = await createTradeRow(ctx, order, roles, tradeId, 'created');
+  const timeoutAt = nowSeconds() + ctx.settings.tradeTimeoutSeconds;
+
+  const envelope = buildTakeEnvelope({
+    tradeId: trade.id,
+    orderId: order.id,
+    from: self,
+    arkadePubkey: ctx.wallet.arkadePubkey,
+    payoutAddress: ctx.address,
+    timeoutAt,
+  });
+  await ctx.nostr.sendDirectMessage(order.makerPubkey, envelope);
+  await updateTrade(ctx.db, trade.id, { status: 'taken' });
+  return { ...trade, status: 'taken' };
+}
+
+/** El maker recibe el take, deriva el escrow y responde con los términos. */
+export async function handleTakeEnvelope(
+  ctx: TradeContext,
+  envelope: TradeEnvelope,
+  body: ReturnType<typeof takeBodySchema.parse>
+): Promise<DerivedTrade> {
+  const self = ctx.wallet.nostr.pubkey;
+  const order = await getOrder(ctx.db, envelope.orderId);
+  if (!order) throw new Error('Orden desconocida.');
+  if (order.makerPubkey !== self) throw new Error('El take no es para esta orden.');
+  if (body.nostrPubkey !== envelope.from) {
+    throw new Error('La identidad del take no coincide con el remitente.');
+  }
+  const expectedTradeId = tradeIdForOrder(order, envelope.from);
+  if (order.status !== 'pending') {
+    const existingTrade = await getTrade(ctx.db, expectedTradeId);
+    if (!existingTrade) throw new Error('La orden ya fue tomada por otra persona.');
+  }
+  if (expectedTradeId !== envelope.tradeId) {
+    throw new Error('El tradeId no corresponde a la orden y al taker.');
+  }
+
+  const roles = tradeRoles(order, envelope.from);
+  const trade = await createTradeRow(
+    ctx,
+    order,
+    roles,
+    expectedTradeId,
+    'taken'
+  );
+  const existing = await getAgreement(ctx.db, trade.id);
+  const now = nowSeconds();
+  const timeoutAt =
+    existing?.agreement.timeoutAt ??
+    (order.side === 'sell'
+      ? now + ctx.settings.tradeTimeoutSeconds
+      : body.timeoutAt ?? now + ctx.settings.tradeTimeoutSeconds);
+  assertTimeoutWindow(timeoutAt, now);
+
+  const isMakerSeller = order.side === 'sell';
+  const agreement = buildAgreementFor(ctx, {
+    order,
+    tradeId: trade.id,
+    roles,
+    sellerArkadePubkey: isMakerSeller ? ctx.wallet.arkadePubkey : body.arkadePubkey,
+    buyerArkadePubkey: isMakerSeller ? body.arkadePubkey : ctx.wallet.arkadePubkey,
+    sellerPayoutAddress: isMakerSeller ? ctx.address : body.payoutAddress,
+    buyerPayoutAddress: isMakerSeller ? body.payoutAddress : ctx.address,
+    timeoutAt,
+  });
+
+  const derived = await persistDerived(ctx, trade, agreement);
+  const terms = buildTermsEnvelope({
+    tradeId: trade.id,
+    orderId: order.id,
+    from: self,
+    arkadePubkey: ctx.wallet.arkadePubkey,
+    payoutAddress: ctx.address,
+    parametersHash: derived.parametersHash,
+    timeoutAt,
+    escrowAddress: derived.address,
+  });
+  await ctx.nostr.sendDirectMessage(envelope.from, terms);
+  const published = await ctx.nostr.publishOrder(orderInputFor(order), 'in-progress');
+  await updateOrderStatus(ctx.db, order.id, 'in-progress');
+  void published;
+  return derived;
+}
+
+/** El taker recibe los términos, reconstruye el acuerdo y compara hashes. */
+export async function handleTermsEnvelope(
+  ctx: TradeContext,
+  envelope: TradeEnvelope,
+  body: ReturnType<typeof termsBodySchema.parse>
+): Promise<DerivedTrade> {
+  const self = ctx.wallet.nostr.pubkey;
+  const order = await getOrder(ctx.db, envelope.orderId);
+  if (!order) throw new Error('Orden desconocida.');
+  if (order.makerPubkey === self) throw new Error('Los términos son de la otra parte.');
+  if (envelope.from !== order.makerPubkey) {
+    throw new Error('Los términos no vienen del maker de la orden.');
+  }
+
+  const roles = tradeRoles(order, self);
+  const trade = await createTradeRow(
+    ctx,
+    order,
+    roles,
+    tradeIdForOrder(order, self),
+    'taken'
+  );
+  const now = nowSeconds();
+  const timeoutAt = body.timeoutAt ?? now + ctx.settings.tradeTimeoutSeconds;
+  assertTimeoutWindow(timeoutAt, now);
+
+  const isMakerSeller = order.side === 'sell';
+  const agreement = buildAgreementFor(ctx, {
+    order,
+    tradeId: trade.id,
+    roles,
+    sellerArkadePubkey: isMakerSeller ? body.arkadePubkey : ctx.wallet.arkadePubkey,
+    buyerArkadePubkey: isMakerSeller ? ctx.wallet.arkadePubkey : body.arkadePubkey,
+    sellerPayoutAddress: isMakerSeller ? body.payoutAddress : ctx.address,
+    buyerPayoutAddress: isMakerSeller ? ctx.address : body.payoutAddress,
+    timeoutAt,
+  });
+
+  const localHash = parametersHash(agreement);
+  if (localHash !== body.parametersHash) {
+    throw new Error('El hash de parámetros no coincide con el del maker.');
+  }
+  const derived = deriveEscrow(ctx.client, agreement);
+  if (body.escrowAddress) {
+    assertSameFingerprint(
+      {
+        address: derived.address,
+        parametersHash: localHash,
+        programHash: agreement.programHash,
+      },
+      {
+        address: body.escrowAddress,
+        parametersHash: body.parametersHash,
+        programHash: agreement.programHash,
+      }
+    );
+  }
+  return persistDerived(ctx, trade, agreement);
+}
+
+/**
+ * Enruta un sobre NIP-17. Devuelve `null` si el mensaje no es de comercio o es
+ * una copia del propio usuario. Los errores se propagan sin loguear contenido.
+ */
+export async function processIncomingEnvelope(
+  ctx: TradeContext,
+  content: string,
+  authorPubkey: string
+): Promise<DerivedTrade | TradeRow | null> {
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  const envelope = tradeEnvelopeSchema.safeParse(parsedJson);
+  if (!envelope.success) return null;
+  if (envelope.data.from !== authorPubkey) return null;
+  if (envelope.data.from === ctx.wallet.nostr.pubkey) return null;
+
+  switch (envelope.data.body.type) {
+    case 'take': {
+      const body = takeBodySchema.parse(envelope.data.body);
+      return handleTakeEnvelope(ctx, envelope.data, body);
+    }
+    case 'terms': {
+      const body = termsBodySchema.parse(envelope.data.body);
+      return handleTermsEnvelope(ctx, envelope.data, body);
+    }
+    case 'funded': {
+      const body = fundedBodySchema.parse(envelope.data.body);
+      return handleFundedEnvelope(ctx, envelope.data, body);
+    }
+    case 'fiat_sent': {
+      const body = fiatSentBodySchema.parse(envelope.data.body);
+      return handleFiatSentEnvelope(ctx, envelope.data, body);
+    }
+    case 'released': {
+      const body = releasedBodySchema.parse(envelope.data.body);
+      return handleReleasedEnvelope(ctx, envelope.data, body);
+    }
+    case 'refunded': {
+      const body = refundedBodySchema.parse(envelope.data.body);
+      return handleRefundedEnvelope(ctx, envelope.data, body);
+    }
+    default:
+      return null;
+  }
+}

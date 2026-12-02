@@ -1,0 +1,57 @@
+# arkade-p2p-lite
+
+Cliente Android **client-only** para intercambiar sats por fiat (CUP, USD, EUR)
+usando **Arkade** como escrow y **Nostr** como transporte. Es un prototipo
+educativo en **mutinynet**; no es producción y no hay mainnet.
+
+## Modelo
+
+- El vendedor de sats fondea un covenant Arkade compilado con destinos fijos.
+- El comprador de fiat paga fuera de la app y avisa por DM NIP-17.
+- El vendedor de sats es la autoridad de liberación y firma el `complete`.
+- Tras el timeout, el vendedor puede `cancel` y recuperar el input completo.
+- No hay árbitro ni backend operado por el proyecto. Las claves y la mnemónica
+  permanecen en el dispositivo, cifradas en el vault local.
+
+## Documentación
+
+- Especificación: [`specs/001-android-p2p-fiat-client/spec.md`](specs/001-android-p2p-fiat-client/spec.md)
+- Plan: [`specs/001-android-p2p-fiat-client/plan.md`](specs/001-android-p2p-fiat-client/plan.md)
+- Tareas: [`specs/001-android-p2p-fiat-client/tasks.md`](specs/001-android-p2p-fiat-client/tasks.md)
+- Guía de build y ejecución: [`specs/001-android-p2p-fiat-client/quickstart.md`](specs/001-android-p2p-fiat-client/quickstart.md)
+- Constitución: [`.specify/memory/constitution.md`](.specify/memory/constitution.md)
+
+## Build del APK
+
+El APK se compila **solo en GitHub Actions** (Node 22, JDK 17, Android SDK):
+
+1. `Actions -> Escrow artifact -> Run workflow` para verificar el programa
+   compilado (`npm run compile:escrow -- --check`).
+2. `Actions -> Android APK -> Run workflow` para generar y descargar el APK.
+
+No se commitean `android/`, `node_modules/`, keystores ni archivos `.env`.
+El contrato `contracts/escrow.ark` se copia del escrow oficial de Arkade y no
+debe editarse: cualquier cambio produce una nueva dirección y una nueva versión.
+
+## Desarrollo local (opcional)
+
+```bash
+cd arkade-p2p-lite
+npm ci
+npx tsc --noEmit
+npm run lint
+npm test
+npm run compile:escrow -- --check
+```
+
+El build del APK no requiere instalar Android, Java ni Gradle en local.
+
+## Estado
+
+Implementadas US1–US5: creación/importación de billetera, libro de órdenes
+NIP-69, toma y términos, fondeo verificado, aviso de pago fiat, liberación,
+timeout/cancel y recuperación con outbox persistente.
+
+Pendiente antes de usar montos relevantes: validar `complete` y `cancel` contra
+mutinynet (T022/T043/T048), probar el reinicio en un dispositivo físico (T053)
+y ejecutar el análisis de consistencia SDD (T059).

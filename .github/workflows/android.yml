@@ -1,0 +1,121 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'arkade-p2p-lite/**'
+      - '.github/workflows/android.yml'
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: arkade-p2p-lite
+
+    env:
+      EXPO_PUBLIC_NETWORK: mutinynet
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: arkade-p2p-lite/package-lock.json
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          "$SDKMANAGER" --version || true
+
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "ndk;27.1.12297006" > /dev/null
+
+          SDK37=0
+          if "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" > /dev/null 2>&1; then
+            SDK37=1
+          elif "$SDKMANAGER" --channel=3 "platforms;android-37" "build-tools;37.0.0" > /dev/null 2>&1; then
+            SDK37=1
+          fi
+
+          if [ "$SDK37" = "1" ]; then
+            echo "ANDROID_COMPILE_SDK=37" >> "$GITHUB_ENV"
+            echo "ANDROID_BUILD_TOOLS=37.0.0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::android-37 is not available; compiling against 36"
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.1.0" > /dev/null
+            echo "ANDROID_COMPILE_SDK=36" >> "$GITHUB_ENV"
+            echo "ANDROID_BUILD_TOOLS=36.1.0" >> "$GITHUB_ENV"
+            echo "ANDROID_DISABLE_SDK_CHECKS=-Pandroid.experimental.disableCompileSdkChecks=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck, lint, and test
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run test
+
+      - name: Verify escrow artifact
+        run: npm run compile:escrow -- --check
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Increase Gradle wrapper timeout
+        run: sed -i 's/networkTimeout=10000/networkTimeout=120000/' android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Build debug APK
+        working-directory: arkade-p2p-lite/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace \
+            -Pandroid.compileSdkVersion="$ANDROID_COMPILE_SDK" \
+            -Pandroid.buildToolsVersion="$ANDROID_BUILD_TOOLS" \
+            ${ANDROID_DISABLE_SDK_CHECKS:-}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: arkade-p2p-lite-debug-${{ github.run_number }}-${{ github.sha }}
+          path: arkade-p2p-lite/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

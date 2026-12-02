@@ -1,0 +1,150 @@
+/**
+ * Transporte Nostr: órdenes NIP-69 y DMs NIP-17. No decide estados ni mueve
+ * fondos; solo publica, suscribe y valida la forma de los eventos.
+ */
+import { SimplePool, type Event, type Filter } from 'nostr-tools';
+import { unwrapEvent, wrapEvent } from 'nostr-tools/nip17';
+import {
+  DEFAULT_RELAYS,
+  DM_INNER_KIND,
+  DM_WRAP_KIND,
+  ORDER_KIND,
+} from '../../constants/network';
+import {
+  hex64Schema,
+  type OrderInput,
+  type OrderStatus,
+} from '../validation/schemas';
+import { buildOrderEvent } from './orders';
+
+export type OrderEventTemplate = OrderInput & { id: string };
+
+export type Subscription = { close: () => void };
+
+export type NostrClient = ReturnType<typeof createNostrClient>;
+
+export function createNostrClient(options: {
+  secretKey: Uint8Array;
+  pubkey: string;
+  relays?: readonly string[];
+  /** Persiste el evento firmado cuando ningún relay lo acepta (outbox). */
+  onUndelivered?: (event: Event) => Promise<void>;
+}) {
+  const relays = [...(options.relays ?? DEFAULT_RELAYS)];
+  const pool = new SimplePool();
+  let closed = false;
+
+  const ensureOpen = () => {
+    if (closed) throw new Error('El cliente Nostr está cerrado.');
+  };
+
+  const publish = async (event: Event): Promise<void> => {
+    ensureOpen();
+    const results = await Promise.allSettled(
+      pool.publish(relays, event)
+    );
+    const delivered = results.some(result => result.status === 'fulfilled');
+    if (!delivered) {
+      if (options.onUndelivered) {
+        await options.onUndelivered(event).catch(() => undefined);
+      }
+      throw new Error('Ningún relay aceptó el evento.');
+    }
+  };
+
+  return {
+    pubkey: options.pubkey,
+    relays,
+
+    /** Publica (o reemplaza, por `d`) una orden NIP-69. */
+    async publishOrder(input: OrderEventTemplate, status: OrderStatus) {
+      ensureOpen();
+      const event = buildOrderEvent(input, status, options.secretKey);
+      await publish(event);
+      return event;
+    },
+
+    /** Publica un evento ya firmado; lo usa el outbox persistente. */
+    async publishSigned(event: Event): Promise<void> {
+      await publish(event);
+    },
+
+    /** Suscribe al libro público de arkade-p2p. */
+    subscribeOrders(onEvent: (event: Event) => void): Subscription {
+      ensureOpen();
+      const filter: Filter = {
+        kinds: [ORDER_KIND],
+        '#y': ['arkade-p2p'],
+        limit: 200,
+      };
+      return pool.subscribeMany(relays, filter, {
+        onevent: onEvent,
+        onclose: reasons => {
+          if (reasons.length) console.warn('Suscripción de órdenes cerrada.');
+        },
+      });
+    },
+
+    /**
+     * Envía una DM NIP-17 al par y una copia a uno mismo. La copia permite
+     * recuperar el mensaje desde relays tras reinstalar la app.
+     */
+    async sendDirectMessage(
+      recipientPubkey: string,
+      envelope: unknown
+    ): Promise<void> {
+      ensureOpen();
+      hex64Schema.parse(recipientPubkey);
+      const message = JSON.stringify(envelope);
+      const wrapped = [
+        wrapEvent(options.secretKey, { publicKey: recipientPubkey }, message),
+        wrapEvent(options.secretKey, { publicKey: options.pubkey }, message),
+      ];
+      await Promise.all(wrapped.map(event => publish(event)));
+    },
+
+    /** Suscribe a los sobres NIP-17 dirigidos al usuario. */
+    subscribeDirectMessages(
+      onEnvelope: (inner: {
+        id: string;
+        pubkey: string;
+        created_at: number;
+        kind: number;
+        content: string;
+      }) => void
+    ): Subscription {
+      ensureOpen();
+      const filter: Filter = {
+        kinds: [DM_WRAP_KIND],
+        '#p': [options.pubkey],
+        limit: 200,
+      };
+      return pool.subscribeMany(relays, filter, {
+        onevent: event => {
+          try {
+            const rumor = unwrapEvent(event, options.secretKey);
+            if (rumor.kind !== DM_INNER_KIND) return;
+            onEnvelope({
+              id: rumor.id,
+              pubkey: rumor.pubkey,
+              created_at: rumor.created_at,
+              kind: rumor.kind,
+              content: rumor.content,
+            });
+          } catch {
+            // Sobres para otras claves o corruptos: se ignoran sin loguear.
+          }
+        },
+        onclose: reasons => {
+          if (reasons.length) console.warn('Suscripción de DMs cerrada.');
+        },
+      });
+    },
+
+    close() {
+      if (closed) return;
+      closed = true;
+      pool.close(relays);
+    },
+  };
+}

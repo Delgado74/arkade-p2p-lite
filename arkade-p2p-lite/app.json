@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Arkade P2P Lite",
+    "slug": "arkade-p2p-lite",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "arkadep2plite",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.arkadep2p.lite",
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Arkade P2P Lite usa biometría para desbloquear la billetera."
+        }
+      ],
+      "expo-sqlite",
+      "expo-splash-screen",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "buildToolsVersion": "36.1.0",
+            "buildArchs": ["arm64-v8a", "armeabi-v7a"]
+          }
+        }
+      ]
+    ]
+  }
+}
