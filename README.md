@@ -32,8 +32,10 @@ El APK se compila **solo en GitHub Actions** (Node 22, JDK 17, Android SDK):
    compilado (`npm run compile:escrow -- --check`).
 2. `Actions -> Android APK -> Run workflow` para generar y descargar el APK.
 
-El artifact `arkade-p2p-lite-debug-*` se descarga desde la página del run, en
-la sección **Artifacts**.
+El artifact `arkade-p2p-lite-release-*` se descarga desde la página del run, en
+la sección **Artifacts**. Es un APK release firmado con el keystore de depuración
+(para pruebas), con el bundle JS embebido y solo `arm64-v8a`: se instala y
+arranca sin Metro.
 
 No se commitean `android/`, `node_modules/`, keystores ni archivos `.env`.
 El contrato `contracts/escrow.ark` se copia del escrow oficial de Arkade y no
