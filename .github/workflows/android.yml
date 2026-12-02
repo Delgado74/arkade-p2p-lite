@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build release APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -100,22 +100,52 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
 
+      - name: Sign release build for sideloading
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('android/app/build.gradle')
+          lines = path.read_text().splitlines()
+          idx = max(i for i, line in enumerate(lines) if line.strip() == 'release {')
+          block = '\n'.join(lines[idx:idx + 20])
+          if 'signingConfig' not in block:
+              indent = ' ' * (len(lines[idx]) - len(lines[idx].lstrip()) + 4)
+              lines.insert(idx + 1, f'{indent}signingConfig signingConfigs.debug')
+              path.write_text('\n'.join(lines) + '\n')
+              print('release signingConfig set to the debug keystore')
+          else:
+              print('release build already has a signingConfig')
+          PY
+
       - name: Increase Gradle wrapper timeout
         run: sed -i 's/networkTimeout=10000/networkTimeout=120000/' android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: arkade-p2p-lite/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace \
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -PreactNativeArchitectures=arm64-v8a \
             -Pandroid.compileSdkVersion="$ANDROID_COMPILE_SDK" \
             -Pandroid.buildToolsVersion="$ANDROID_BUILD_TOOLS" \
             ${ANDROID_DISABLE_SDK_CHECKS:-}
 
+      - name: Verify APK signature and ABI
+        working-directory: arkade-p2p-lite/android
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
+          if [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK"
+          fi
+          unzip -l "$APK" | grep 'lib/' | awk '{print $4}' | cut -d/ -f2 | sort -u
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: arkade-p2p-lite-debug-${{ github.run_number }}-${{ github.sha }}
-          path: arkade-p2p-lite/android/app/build/outputs/apk/debug/app-debug.apk
+          name: arkade-p2p-lite-release-${{ github.run_number }}-${{ github.sha }}
+          path: arkade-p2p-lite/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
