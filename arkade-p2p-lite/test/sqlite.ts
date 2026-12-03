@@ -1,5 +1,5 @@
 import initSqlJs, { type Database } from 'sql.js';
-import { MIGRATION_001 } from '../src/lib/storage/schema';
+import { MIGRATIONS } from '../src/lib/storage/migrations';
 import type { SqlExecutor, SqlValue } from '../src/lib/storage/migrations';
 
 /** SQLite real en memoria para probar repositorios y coordinación de comercio. */
@@ -9,7 +9,8 @@ export async function createTestDatabase(): Promise<{
 }> {
   const SQL = await initSqlJs();
   const raw = new SQL.Database();
-  raw.exec(MIGRATION_001);
+  // Se aplican todas las migraciones, igual que en el dispositivo.
+  for (const migration of MIGRATIONS) raw.exec(migration.sql);
   return {
     raw,
     db: {
