@@ -121,10 +121,11 @@ address and hashes; a mismatch blocks funding.
 **Goal**: The sats seller funds the escrow, the buyer marks fiat sent, and the
 seller releases the sats to the buyer.
 
-**Independent Test**: Fund on one device, mark fiat sent on the other, release,
-and verify the buyer receives the sats on mutinynet.
+**Independent Test**: Fund from an external wallet, see the funding on both
+devices, mark fiat sent on the buyer, release, and verify the buyer receives
+the sats on mutinynet.
 
-- [x] T037 [US3] Implement funding from the seller's wallet to the escrow address in `arkade-p2p-lite/src/lib/escrow/fund.ts`. Guards: seller role, derived state, operator match, timeout margin, and idempotent re-verification.
+- [x] T037 [US3] Implement external funding verification in `arkade-p2p-lite/src/lib/escrow/fund.ts`: the seller sends sats from its own wallet, either party confirms the exact output against the index, the seller announces `funded`, and the timeout margin is checked for the seller.
 - [x] T038 [US3] Implement funded-output verification for the contract script and exact amount in `arkade-p2p-lite/src/lib/escrow/verifyFunding.ts`. Exact amount only; polling helper for index propagation.
 - [x] T039 [US3] Implement the `fiat_sent` notification envelope and DM in `arkade-p2p-lite/src/lib/trade/fiatSent.ts`. The notice records state but never releases funds.
 - [x] T040 [US3] Implement the seller release attestation over the 32-byte digest and the `complete` submission in `arkade-p2p-lite/src/lib/escrow/release.ts`. Signs `releaseMessageHash` and spends `complete` to the buyer payout script.
@@ -178,6 +179,26 @@ confirm the trade and escrow address are intact.
 - [x] T057 [P] Add the CI program verification and hash check step to `.github/workflows/android.yml` and `.github/workflows/escrow.yml`.
 - [ ] T058 [P] Update `specs/001-android-p2p-fiat-client/quickstart.md` with the exact operator URL, emulator URL, relay list, and timeout used in the validated build.
 - [ ] T059 Run `/speckit.analyze` and resolve any consistency findings across `spec.md`, `plan.md`, and `tasks.md`.
+
+---
+
+## Phase 10: User Story 6 - Inbox, withdrawals, and post-trade cleanup (P6)
+
+**Goal**: Both parties can talk privately from a dedicated inbox, withdraw an
+order that nobody took, abort a trade before any sats reach the escrow, and
+finished trades disappear from the book with their clock stopped.
+
+**Independent Test**: Publish an order, open the inbox, send a message, take an
+order with another identity, abort it before funding, and confirm both order
+lists drop it.
+
+- [x] T060 [US6] Persist the refund/payout address supplied by each party: the seller enters a refund address when publishing, the buyer enters a payout address when taking, and the field starts empty so an external wallet can be used. `src/app/order/new.tsx`, `src/app/trade/[id].tsx`, `src/lib/escrow/address.ts`.
+- [x] T061 [US6] Implement the private chat envelope and the inbox screen listing conversations with their last message. `src/lib/trade/chat.ts`, `src/app/messages.tsx`, `src/lib/storage/repositories.ts` (`listRecentMessages`).
+- [x] T062 [US6] Implement the `cancel` withdrawal of an unpublished order and pre-funding abort of a trade, including the DM notice and order removal. `src/lib/trade/abort.ts`, `src/lib/trade/take.ts`.
+- [x] T063 [US6] Close the published order (`success`/`canceled`) when a trade ends and hide terminal trades from the book; stop the timeout clock on terminal states. `src/lib/trade/orders.ts`, `src/lib/escrow/release.ts`, `src/lib/escrow/cancel.ts`, `src/app/index.tsx`, `src/app/trade/[id].tsx`.
+- [x] T064 [US6] Add tests for order withdrawal, pre-funding abort, and foreign cancel notices in `arkade-p2p-lite/test/abort.test.ts`.
+
+**Checkpoint**: US6 works independently of funding and adds no new on-chain paths.
 
 ---
 

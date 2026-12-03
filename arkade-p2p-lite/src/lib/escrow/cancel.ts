@@ -9,6 +9,7 @@
 import { ArkAddress } from '@arkade-os/sdk';
 import { escrowContract } from './derive';
 import { assertCancelEligible, ensureTransition } from '../trade/transitions';
+import { closeOrder } from '../trade/orders';
 import { readEscrowOutputs, findExactOutput } from './verifyFunding';
 import {
   getAgreement,
@@ -108,6 +109,7 @@ export async function cancelEscrow(
     trade.fiatBuyerPubkey,
     buildRefundedEnvelope(trade, ctx.wallet.nostr.pubkey, cancelTxid, stored.address)
   );
+  await closeOrder(ctx, trade.orderId, 'canceled');
 
   return {
     ...trade,
@@ -143,6 +145,7 @@ export async function handleRefundedEnvelope(
     cancelTxid: body.cancelTxid,
     refundedAt: stamp,
   });
+  await closeOrder(ctx, trade.orderId, 'canceled');
   return {
     ...trade,
     status: 'refunded',

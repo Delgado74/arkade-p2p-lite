@@ -531,6 +531,36 @@ export async function listMessages(
   }));
 }
 
+/**
+ * Mensajes más recientes de todos los comercios, para la bandeja de entrada.
+ * La pantalla filtra los que son chat; aquí no se interpreta el contenido.
+ */
+export async function listRecentMessages(
+  db: SqlExecutor,
+  limit = 500
+): Promise<
+  { tradeId: string; eventId: string; authorPubkey: string; content: string; createdAt: string }[]
+> {
+  const rows = await db.getAllAsync<{
+    trade_id: string;
+    event_id: string;
+    author_pubkey: string;
+    content: string;
+    created_at: string;
+  }>(
+    'SELECT trade_id, event_id, author_pubkey, content, created_at ' +
+      'FROM messages ORDER BY created_at DESC LIMIT ?',
+    [limit]
+  );
+  return rows.map(row => ({
+    tradeId: row.trade_id,
+    eventId: row.event_id,
+    authorPubkey: row.author_pubkey,
+    content: row.content,
+    createdAt: row.created_at,
+  }));
+}
+
 export async function hasProcessedEvent(
   db: SqlExecutor,
   eventId: string

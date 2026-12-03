@@ -5,8 +5,13 @@
 import type { NostrClient } from '../nostr/client';
 import type { OrderEventInput } from '../nostr/orders';
 import { parseOrderEvent, type Order, type OrderStatus } from '../validation/schemas';
-import { upsertOrder } from '../storage/repositories';
+import {
+  getOrder,
+  updateOrderStatus,
+  upsertOrder,
+} from '../storage/repositories';
 import type { SqlExecutor } from '../storage/migrations';
+import type { TradeContext } from './context';
 
 export type IngestResult = {
   orders: Order[];
@@ -69,4 +74,39 @@ export async function publishAndStoreOrder(
   };
   await upsertOrder(db, order);
   return order;
+}
+
+const orderInputFor = (order: Order): OrderEventInput => ({
+  id: order.id,
+  side: order.side,
+  sats: order.sats,
+  fiatAmount: order.fiatAmount,
+  currency: order.currency,
+  paymentMethod: order.paymentMethod,
+  expiresAt: order.expiresAt,
+});
+
+/**
+ * Cierra una orden (`success`, `canceled`) y la saca del libro. Solo el maker
+ * puede publicar la nueva versión porque el evento lo firma con su clave; en
+ * el otro dispositivo basta con actualizar la caché local.
+ */
+export async function closeOrder(
+  ctx: TradeContext,
+  orderId: string,
+  status: Extract<OrderStatus, 'success' | 'canceled'>
+): Promise<void> {
+  const order = await getOrder(ctx.db, orderId);
+  if (!order) return;
+  if (order.status === status) return;
+
+  if (order.makerPubkey === ctx.wallet.nostr.pubkey) {
+    try {
+      await ctx.nostr.publishOrder(orderInputFor(order), status);
+    } catch {
+      // Sin relay la orden local sigue cerrada: no se puede volver a tomar
+      // porque el comercio ya existe o ya terminó.
+    }
+  }
+  await updateOrderStatus(ctx.db, orderId, status);
 }

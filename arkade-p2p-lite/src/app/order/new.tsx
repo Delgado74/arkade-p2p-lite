@@ -36,16 +36,15 @@ const CURRENCIES = [
 
 export default function NewOrderScreen() {
   const router = useRouter();
-  const { status, hasWallet, nostr, settings, address } = useSession();
+  const { status, hasWallet, nostr, settings } = useSession();
   const [side, setSide] = useState<Side>('sell');
   const [sats, setSats] = useState('10000');
   const [fiatAmount, setFiatAmount] = useState('10.00');
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency);
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [typedPayoutAddress, setTypedPayoutAddress] = useState('');
-  // Sin efecto: si el campo está vacío se propone la dirección de la sesión,
-  // que puede aparecer después de montar la pantalla.
-  const payoutAddress = typedPayoutAddress || address || '';
+  // Se deja vacío a propósito: cada parte pega la dirección de la billetera
+  // donde quiere recibir los sats, sea la de esta app u otra externa.
+  const [payoutAddress, setPayoutAddress] = useState('');
   const [expiryMinutes, setExpiryMinutes] = useState(
     String(settings.orderExpiryMinutes)
   );
@@ -128,7 +127,7 @@ export default function NewOrderScreen() {
         </Label>
         <Field
           value={payoutAddress}
-          onChangeText={setTypedPayoutAddress}
+          onChangeText={setPayoutAddress}
           placeholder="tark1…"
           autoCapitalize="none"
         />

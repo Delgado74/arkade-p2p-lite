@@ -24,7 +24,9 @@ export const TERMINAL_STATUSES: readonly TradeStatus[] = [
 const TRANSITIONS: Record<TradeStatus, readonly TradeStatus[]> = {
   created: ['taken', 'cancelled'],
   taken: ['escrow_derived', 'cancelled'],
-  escrow_derived: ['funded'],
+  // Sin sats en el escrow, cualquiera de las partes puede abortar antes de
+  // fondear. Una vez fondeado, recuperar exige el timeout del contrato.
+  escrow_derived: ['funded', 'cancelled'],
   funded: ['fiat_sent', 'released', 'refunded'],
   fiat_sent: ['released', 'refunded'],
   released: [],

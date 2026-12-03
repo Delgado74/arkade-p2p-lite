@@ -22,6 +22,7 @@ import {
   type TradeRow,
 } from '../storage/repositories';
 import { assertTransition } from '../trade/state';
+import { closeOrder } from '../trade/orders';
 import type { TradeContext } from '../trade/context';
 import {
   releasedBodySchema,
@@ -132,6 +133,7 @@ export async function releaseEscrow(
     trade.fiatBuyerPubkey,
     buildReleasedEnvelope(trade, ctx.wallet.nostr.pubkey, releaseTxid, stored.address)
   );
+  await closeOrder(ctx, trade.orderId, 'success');
 
   return {
     ...trade,
@@ -168,6 +170,7 @@ export async function handleReleasedEnvelope(
     releaseTxid: body.releaseTxid,
     releasedAt: stamp,
   });
+  await closeOrder(ctx, trade.orderId, 'success');
   return {
     ...trade,
     status: 'released',

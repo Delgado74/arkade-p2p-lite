@@ -270,6 +270,18 @@ export const refundedBodySchema = z
   })
   .passthrough();
 
+/**
+ * Aborto sin fondos: cualquiera de las partes cierra el comercio antes de que
+ * el escrow reciba sats. No toca la cadena y no necesita timeout.
+ */
+export const cancelBodySchema = z
+  .object({
+    type: z.literal('cancel'),
+    tradeId: z.string().min(1),
+    reason: z.string().trim().max(200).optional(),
+  })
+  .passthrough();
+
 /** Mensaje privado entre las partes (datos de pago, coordinación). */
 export const chatBodySchema = z
   .object({

@@ -33,6 +33,7 @@ import {
   type TradeRow,
 } from '../storage/repositories';
 import {
+  cancelBodySchema,
   chatBodySchema,
   fiatSentBodySchema,
   fundedBodySchema,
@@ -45,6 +46,7 @@ import {
   type TradeEnvelope,
 } from '../validation/schemas';
 import { handleChatEnvelope } from './chat';
+import { handleCancelEnvelope } from './abort';
 import { assertSameFingerprint, assertTimeoutWindow } from './guards';
 import type { DerivedTrade, TradeContext } from './context';
 import { handleFiatSentEnvelope } from './fiatSent';
@@ -447,6 +449,10 @@ export async function processIncomingEnvelope(
       const trade = await getTrade(ctx.db, envelope.data.tradeId);
       if (!trade) throw new Error('Comercio desconocido.');
       return handleChatEnvelope(envelope.data, body, trade);
+    }
+    case 'cancel': {
+      const body = cancelBodySchema.parse(envelope.data.body);
+      return handleCancelEnvelope(ctx, envelope.data, body);
     }
     default:
       return null;

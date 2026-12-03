@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import {
   Button,
   Card,
@@ -32,6 +32,7 @@ import { checkFunding } from '../../lib/escrow/fund';
 import { markFiatSent } from '../../lib/trade/fiatSent';
 import { releaseEscrow } from '../../lib/escrow/release';
 import { cancelEscrow } from '../../lib/escrow/cancel';
+import { cancelOrder, cancelUnfundedTrade } from '../../lib/trade/abort';
 import { timeoutView } from '../../lib/escrow/locktime';
 import { escrowProgramHash } from '../../lib/escrow/provider';
 import { chatTextFromStored, sendChatMessage } from '../../lib/trade/chat';
@@ -73,14 +74,17 @@ export default function TradeScreen() {
   const [trade, setTrade] = useState<TradeRow | null>(null);
   const [agreement, setAgreement] = useState<StoredAgreement | null>(null);
   const [messages, setMessages] = useState<ChatView[]>([]);
-  const [typedPayoutAddress, setTypedPayoutAddress] = useState('');
-  // Sin efecto: si el campo está vacío se propone la dirección de la sesión,
-  // que puede aparecer después de montar la pantalla.
-  const payoutAddress = typedPayoutAddress || address || '';
+  // Se deja vacío a propósito: cada parte pega la dirección de la billetera
+  // donde quiere recibir los sats, sea la de esta app u otra externa.
+  const [payoutAddress, setPayoutAddress] = useState('');
   const [chatText, setChatText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+
+  const tradeId = trade?.id;
+  const tradeStatus = trade?.status;
+  const terminal = tradeStatus ? isTerminal(tradeStatus) : false;
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -120,21 +124,22 @@ export default function TradeScreen() {
     }, [load])
   );
 
+  // El reloj del timeout solo corre mientras el comercio esté vivo.
   useEffect(() => {
+    if (terminal) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
-  }, []);
+  }, [terminal]);
 
   // Mientras el comercio no sea terminal, los DM y el índice pueden cambiar el
   // estado por detrás; se refresca desde SQLite sin volver a suscribirse.
   useEffect(() => {
-    if (sessionStatus !== 'unlocked') return;
-    if (trade && isTerminal(trade.status)) return;
+    if (sessionStatus !== 'unlocked' || !tradeId || terminal) return;
     const timer = setInterval(() => {
       load().catch(() => undefined);
     }, 2500);
     return () => clearInterval(timer);
-  }, [sessionStatus, trade, load]);
+  }, [sessionStatus, tradeId, terminal, load]);
 
   const buildContext = useCallback(async (): Promise<TradeContext | null> => {
     if (!wallet || !nostr || !arkade) {
@@ -155,9 +160,6 @@ export default function TradeScreen() {
 
   // Comprueba el fondeo externo en segundo plano; ambos roles deben verlo
   // aunque el DM de aviso se pierda.
-  const tradeId = trade?.id;
-  const tradeStatus = trade?.status;
-
   useEffect(() => {
     if (sessionStatus !== 'unlocked' || !tradeId || !agreement) return;
     if (tradeStatus !== 'escrow_derived') return;
@@ -252,11 +254,49 @@ export default function TradeScreen() {
       await releaseEscrow(ctx, trade.id);
     });
 
-  const onCancel = () =>
+  const onRefundEscrow = () =>
     runAction(async ctx => {
       if (!trade) return;
       await cancelEscrow(ctx, trade.id);
     });
+
+  const confirm = (
+    title: string,
+    message: string,
+    action: () => Promise<void>
+  ) =>
+    Alert.alert(title, message, [
+      { text: 'No', style: 'cancel' },
+      {
+        text: 'Sí, cancelar',
+        style: 'destructive',
+        onPress: () => void action(),
+      },
+    ]);
+
+  const onCancelOffer = () => {
+    if (!order) return;
+    confirm(
+      'Retirar oferta',
+      'Desaparecerá del libro y nadie más podrá tomarla. Si ya te la tomaron, cancela el comercio.',
+      () =>
+        runAction(async ctx => {
+          await cancelOrder(ctx, order.id);
+        })
+    );
+  };
+
+  const onAbortTrade = () => {
+    if (!trade) return;
+    confirm(
+      'Cancelar comercio',
+      'Todavía no hay sats en el escrow, así que nadie pierde fondos. La contraparte recibirá el aviso.',
+      () =>
+        runAction(async ctx => {
+          await cancelUnfundedTrade(ctx, trade.id);
+        })
+    );
+  };
 
   if (sessionStatus === 'loading') return <Loading />;
   if (sessionStatus === 'locked') {
@@ -344,7 +384,11 @@ export default function TradeScreen() {
               <Text style={styles.text}>
                 {new Date(agreement.agreement.timeoutAt * 1000).toLocaleString()}
               </Text>
-              <Muted>{timeout?.label}</Muted>
+              <Muted>
+                {terminal
+                  ? 'Comercio finalizado: el timeout ya no corre.'
+                  : timeout?.label}
+              </Muted>
               <Label>Reembolso al vendedor</Label>
               <Text style={styles.mono} selectable>
                 {agreement.agreement.sellerPayoutAddress}
@@ -420,7 +464,7 @@ export default function TradeScreen() {
           </Label>
           <Field
             value={payoutAddress}
-            onChangeText={setTypedPayoutAddress}
+            onChangeText={setPayoutAddress}
             placeholder="tark1…"
           />
           <Muted>
@@ -476,7 +520,7 @@ export default function TradeScreen() {
           <Button
             label={busy ? 'Cancelando…' : 'Cancelar y recuperar sats'}
             variant="secondary"
-            onPress={onCancel}
+            onPress={onRefundEscrow}
             disabled={busy}
           />
         ) : (
@@ -485,6 +529,29 @@ export default function TradeScreen() {
             emulador, con un minuto de margen.
           </Muted>
         )
+      ) : null}
+
+      {mine && !trade && order.status === 'pending' ? (
+        <Button
+          label="Retirar oferta del libro"
+          variant="danger"
+          onPress={onCancelOffer}
+          disabled={busy}
+        />
+      ) : null}
+
+      {trade &&
+      !terminal &&
+      !trade.fundingTxid &&
+      (tradeStatus === 'created' ||
+        tradeStatus === 'taken' ||
+        tradeStatus === 'escrow_derived') ? (
+        <Button
+          label="Cancelar comercio (sin fondear)"
+          variant="danger"
+          onPress={onAbortTrade}
+          disabled={busy}
+        />
       ) : null}
 
       {trade ? (

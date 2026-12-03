@@ -24,6 +24,7 @@ import {
 import { ingestOrderEvents } from '../lib/trade/orders';
 import type { Currency, Order, Side } from '../lib/validation/schemas';
 import { shortId } from '../lib/trade/ids';
+import { isTerminal } from '../lib/trade/state';
 import { errorMessage } from '../lib/errors';
 
 type SideFilter = 'all' | Side;
@@ -79,9 +80,13 @@ export default function OrderBookScreen() {
       currency: currencyFilter === 'all' ? undefined : currencyFilter,
       limit: 200,
     });
-    setOrders(stored);
-    // Reconstruye los comercios en curso desde SQLite al abrir la app.
-    setTrades((await listTrades(db)).slice(0, 10));
+    const now = Math.floor(Date.now() / 1000);
+    setOrders(stored.filter(order => order.expiresAt > now));
+    // Solo los comercios vivos: los terminales desaparecen del libro.
+    const active = (await listTrades(db)).filter(
+      trade => !isTerminal(trade.status)
+    );
+    setTrades(active.slice(0, 10));
   }, [currencyFilter]);
 
   useFocusEffect(
@@ -178,6 +183,15 @@ export default function OrderBookScreen() {
       <Row>
         <View style={styles.grow}>
           <Button label="Publicar orden" onPress={() => router.push('/order/new')} />
+        </View>
+      </Row>
+      <Row>
+        <View style={styles.grow}>
+          <Button
+            label="Mensajes"
+            variant="secondary"
+            onPress={() => router.push('/messages')}
+          />
         </View>
       </Row>
 
