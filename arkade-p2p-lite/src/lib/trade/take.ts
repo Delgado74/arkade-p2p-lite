@@ -16,6 +16,7 @@ import {
   type EscrowAgreement,
 } from '../escrow/agreement';
 import { deriveEscrow, escrowPayouts } from '../escrow/derive';
+import { assertPayoutAddress } from '../escrow/address';
 import { handleRefundedEnvelope } from '../escrow/cancel';
 import { handleFundedEnvelope } from '../escrow/fund';
 import { escrowProgramHash } from '../escrow/provider';
@@ -32,6 +33,7 @@ import {
   type TradeRow,
 } from '../storage/repositories';
 import {
+  chatBodySchema,
   fiatSentBodySchema,
   fundedBodySchema,
   refundedBodySchema,
@@ -42,6 +44,7 @@ import {
   type Order,
   type TradeEnvelope,
 } from '../validation/schemas';
+import { handleChatEnvelope } from './chat';
 import { assertSameFingerprint, assertTimeoutWindow } from './guards';
 import type { DerivedTrade, TradeContext } from './context';
 import { handleFiatSentEnvelope } from './fiatSent';
@@ -118,7 +121,7 @@ async function persistDerived(
 ): Promise<DerivedTrade> {
   const derived = deriveEscrow(ctx.client, agreement);
   const hash = parametersHash(agreement);
-  const payouts = escrowPayouts(ctx.client, agreement);
+  const payouts = escrowPayouts(agreement);
   await saveAgreement(
     ctx.db,
     trade.id,
@@ -150,10 +153,32 @@ async function createTradeRow(
   order: Order,
   roles: TradeRoles,
   tradeId: string,
-  status: TradeRow['status']
+  status: TradeRow['status'],
+  payouts: {
+    sellerPayoutAddress?: string | null;
+    buyerPayoutAddress?: string | null;
+  } = {}
 ): Promise<TradeRow> {
   const existing = await getTrade(ctx.db, tradeId);
-  if (existing) return existing;
+  if (existing) {
+    // Completa direcciones que aún no se conocían al crear la fila (el taker
+    // no conoce la del maker hasta recibir `terms`).
+    const patch: {
+      sellerPayoutAddress?: string;
+      buyerPayoutAddress?: string;
+    } = {};
+    if (!existing.sellerPayoutAddress && payouts.sellerPayoutAddress) {
+      patch.sellerPayoutAddress = payouts.sellerPayoutAddress;
+    }
+    if (!existing.buyerPayoutAddress && payouts.buyerPayoutAddress) {
+      patch.buyerPayoutAddress = payouts.buyerPayoutAddress;
+    }
+    if (Object.keys(patch).length > 0) {
+      await updateTrade(ctx.db, tradeId, patch);
+      return { ...existing, ...patch };
+    }
+    return existing;
+  }
 
   const stamp = nowIso();
   const trade: TradeRow = {
@@ -169,6 +194,8 @@ async function createTradeRow(
     escrowAddress: null,
     escrowAgreementHash: null,
     contractProgramHash: null,
+    sellerPayoutAddress: payouts.sellerPayoutAddress ?? null,
+    buyerPayoutAddress: payouts.buyerPayoutAddress ?? null,
     fundingTxid: null,
     releaseTxid: null,
     cancelTxid: null,
@@ -186,12 +213,14 @@ async function createTradeRow(
 /** El taker inicia el comercio y envía su identidad Arkade al maker. */
 export async function startTake(
   ctx: TradeContext,
-  order: Order
+  order: Order,
+  payoutAddress: string = ctx.address
 ): Promise<TradeRow> {
   const self = ctx.wallet.nostr.pubkey;
   if (order.makerPubkey === self) throw new Error('No puedes tomar tu propia orden.');
   if (order.expiresAt <= nowSeconds()) throw new Error('La orden ya expiró.');
 
+  const address = assertPayoutAddress(payoutAddress);
   const tradeId = tradeIdForOrder(order, self);
   const existing = await getTrade(ctx.db, tradeId);
   if (order.status !== 'pending' && !existing) {
@@ -199,7 +228,11 @@ export async function startTake(
   }
 
   const roles = tradeRoles(order, self);
-  const trade = await createTradeRow(ctx, order, roles, tradeId, 'created');
+  const takerIsSeller = roles.satsSellerNostrPubkey === self;
+  const trade = await createTradeRow(ctx, order, roles, tradeId, 'created', {
+    sellerPayoutAddress: takerIsSeller ? address : null,
+    buyerPayoutAddress: takerIsSeller ? null : address,
+  });
   const timeoutAt = nowSeconds() + ctx.settings.tradeTimeoutSeconds;
 
   const envelope = buildTakeEnvelope({
@@ -207,7 +240,7 @@ export async function startTake(
     orderId: order.id,
     from: self,
     arkadePubkey: ctx.wallet.arkadePubkey,
-    payoutAddress: ctx.address,
+    payoutAddress: address,
     timeoutAt,
   });
   await ctx.nostr.sendDirectMessage(order.makerPubkey, envelope);
@@ -238,12 +271,24 @@ export async function handleTakeEnvelope(
   }
 
   const roles = tradeRoles(order, envelope.from);
+  const isMakerSeller = order.side === 'sell';
+  if (!order.payoutAddress) {
+    throw new Error(
+      'La orden no tiene dirección de cobro. Vuelve a publicarla con una dirección válida.'
+    );
+  }
+  const makerPayoutAddress = assertPayoutAddress(order.payoutAddress);
+  const takerPayoutAddress = assertPayoutAddress(body.payoutAddress);
   const trade = await createTradeRow(
     ctx,
     order,
     roles,
     expectedTradeId,
-    'taken'
+    'taken',
+    {
+      sellerPayoutAddress: isMakerSeller ? makerPayoutAddress : takerPayoutAddress,
+      buyerPayoutAddress: isMakerSeller ? takerPayoutAddress : makerPayoutAddress,
+    }
   );
   const existing = await getAgreement(ctx.db, trade.id);
   const now = nowSeconds();
@@ -254,15 +299,14 @@ export async function handleTakeEnvelope(
       : body.timeoutAt ?? now + ctx.settings.tradeTimeoutSeconds);
   assertTimeoutWindow(timeoutAt, now);
 
-  const isMakerSeller = order.side === 'sell';
   const agreement = buildAgreementFor(ctx, {
     order,
     tradeId: trade.id,
     roles,
     sellerArkadePubkey: isMakerSeller ? ctx.wallet.arkadePubkey : body.arkadePubkey,
     buyerArkadePubkey: isMakerSeller ? body.arkadePubkey : ctx.wallet.arkadePubkey,
-    sellerPayoutAddress: isMakerSeller ? ctx.address : body.payoutAddress,
-    buyerPayoutAddress: isMakerSeller ? body.payoutAddress : ctx.address,
+    sellerPayoutAddress: isMakerSeller ? makerPayoutAddress : takerPayoutAddress,
+    buyerPayoutAddress: isMakerSeller ? takerPayoutAddress : makerPayoutAddress,
     timeoutAt,
   });
 
@@ -272,7 +316,7 @@ export async function handleTakeEnvelope(
     orderId: order.id,
     from: self,
     arkadePubkey: ctx.wallet.arkadePubkey,
-    payoutAddress: ctx.address,
+    payoutAddress: makerPayoutAddress,
     parametersHash: derived.parametersHash,
     timeoutAt,
     escrowAddress: derived.address,
@@ -311,15 +355,24 @@ export async function handleTermsEnvelope(
   assertTimeoutWindow(timeoutAt, now);
 
   const isMakerSeller = order.side === 'sell';
+  const makerPayoutAddress = assertPayoutAddress(body.payoutAddress);
+  const takerPayoutAddress = assertPayoutAddress(
+    (isMakerSeller ? trade.buyerPayoutAddress : trade.sellerPayoutAddress) ??
+      ctx.address
+  );
   const agreement = buildAgreementFor(ctx, {
     order,
     tradeId: trade.id,
     roles,
     sellerArkadePubkey: isMakerSeller ? body.arkadePubkey : ctx.wallet.arkadePubkey,
     buyerArkadePubkey: isMakerSeller ? ctx.wallet.arkadePubkey : body.arkadePubkey,
-    sellerPayoutAddress: isMakerSeller ? body.payoutAddress : ctx.address,
-    buyerPayoutAddress: isMakerSeller ? ctx.address : body.payoutAddress,
+    sellerPayoutAddress: isMakerSeller ? makerPayoutAddress : takerPayoutAddress,
+    buyerPayoutAddress: isMakerSeller ? takerPayoutAddress : makerPayoutAddress,
     timeoutAt,
+  });
+  await updateTrade(ctx.db, trade.id, {
+    sellerPayoutAddress: agreement.sellerPayoutAddress,
+    buyerPayoutAddress: agreement.buyerPayoutAddress,
   });
 
   const localHash = parametersHash(agreement);
@@ -388,6 +441,12 @@ export async function processIncomingEnvelope(
     case 'refunded': {
       const body = refundedBodySchema.parse(envelope.data.body);
       return handleRefundedEnvelope(ctx, envelope.data, body);
+    }
+    case 'chat': {
+      const body = chatBodySchema.parse(envelope.data.body);
+      const trade = await getTrade(ctx.db, envelope.data.tradeId);
+      if (!trade) throw new Error('Comercio desconocido.');
+      return handleChatEnvelope(envelope.data, body, trade);
     }
     default:
       return null;

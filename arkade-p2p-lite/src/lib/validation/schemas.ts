@@ -84,6 +84,8 @@ export const orderSchema = orderInputSchema.extend({
   status: orderStatusSchema,
   createdAt: unixSecondsSchema,
   rawEvent: z.string().min(1),
+  /** Dirección local del maker; no se publica en el evento NIP-69. */
+  payoutAddress: z.string().startsWith('tark1').nullable().optional(),
 });
 export type Order = z.infer<typeof orderSchema>;
 
@@ -188,6 +190,7 @@ export const tradeMessageTypeSchema = z.enum([
   'released',
   'refunded',
   'cancel',
+  'chat',
 ]);
 export type TradeMessageType = z.infer<typeof tradeMessageTypeSchema>;
 
@@ -264,5 +267,23 @@ export const refundedBodySchema = z
     tradeId: z.string().min(1),
     cancelTxid: z.string().regex(/^[0-9a-f]{64}$/),
     escrowAddress: z.string().startsWith('tark1').optional(),
+  })
+  .passthrough();
+
+/** Mensaje privado entre las partes (datos de pago, coordinación). */
+export const chatBodySchema = z
+  .object({
+    type: z.literal('chat'),
+    tradeId: z.string().min(1),
+    text: z
+      .string()
+      .trim()
+      .min(1, 'El mensaje está vacío.')
+      .max(1000, 'El mensaje es demasiado largo.')
+      .refine(
+        value =>
+          !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value),
+        'El mensaje contiene caracteres de control.'
+      ),
   })
   .passthrough();

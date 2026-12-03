@@ -59,11 +59,14 @@ export async function ingestOrderEvents(
 export async function publishAndStoreOrder(
   db: SqlExecutor,
   nostr: NostrClient,
-  input: OrderEventInput,
+  input: OrderEventInput & { payoutAddress?: string },
   status: OrderStatus = 'pending'
 ): Promise<Order> {
   const published = await nostr.publishOrder(input, status);
-  const order = parseOrderEvent(published);
+  const order = {
+    ...parseOrderEvent(published),
+    payoutAddress: input.payoutAddress ?? null,
+  };
   await upsertOrder(db, order);
   return order;
 }

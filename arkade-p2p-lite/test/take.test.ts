@@ -1,6 +1,6 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import type { Arkade, Identity } from '@arkade-os/sdk';
+import { DefaultVtxo, type Arkade, type Identity } from '@arkade-os/sdk';
 import type { NostrClient } from '../src/lib/nostr/client';
 import type { UnlockedWallet } from '../src/lib/identity/wallet';
 import type { TradeContext } from '../src/lib/trade/take';
@@ -36,6 +36,16 @@ const xOnly = (seed: number): string =>
 const hex64 = (char: string): string => char.repeat(64);
 
 const ESCROW_ADDRESS = `tark1${'q'.repeat(50)}`;
+const SERVER_KEY = publicKey(40, true).slice(1);
+
+const arkAddressFor = (seed: number): string =>
+  new DefaultVtxo.Script({
+    pubKey: publicKey(seed, true).slice(1),
+    serverPubKey: SERVER_KEY,
+    csvTimelock: { type: 'seconds', value: 2048n },
+  })
+    .address('tark', SERVER_KEY)
+    .encode();
 
 const walletFor = (nostrPubkey: string, arkadePubkey: string): UnlockedWallet => ({
   mnemonic: 'test test test test test test test test test test test junk',
@@ -78,8 +88,8 @@ describe('US2 take and terms exchange', () => {
     const makerArkade = xOnly(10);
     const takerNostr = hex64('b');
     const takerArkade = xOnly(20);
-    const makerAddress = `tark1${'m'.repeat(50)}`;
-    const takerAddress = `tark1${'t'.repeat(50)}`;
+    const makerAddress = arkAddressFor(60);
+    const takerAddress = arkAddressFor(61);
 
     const order: Order = {
       id: hex64('c').slice(0, 32),
@@ -94,6 +104,7 @@ describe('US2 take and terms exchange', () => {
       expiresAt: NOW + 3600,
       createdAt: NOW,
       rawEvent: '{}',
+      payoutAddress: makerAddress,
     };
     await upsertOrder(db, order);
 
@@ -183,7 +194,7 @@ describe('US2 take and terms exchange', () => {
       client: fakeClient(),
       nostr: fakeNostr().client,
       wallet: walletFor(takerNostr, xOnly(30)),
-      address: `tark1${'u'.repeat(50)}`,
+      address: arkAddressFor(62),
       settings: DEFAULT_SETTINGS,
     };
     const terms = buildTermsEnvelope({
@@ -191,7 +202,7 @@ describe('US2 take and terms exchange', () => {
       orderId: order.id,
       from: makerNostr,
       arkadePubkey: xOnly(31),
-      payoutAddress: `tark1${'v'.repeat(50)}`,
+      payoutAddress: arkAddressFor(63),
       parametersHash: hex64('9'),
       timeoutAt: NOW + 1800,
     });

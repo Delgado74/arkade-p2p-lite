@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   ErrorText,
+  Field,
   Label,
   Loading,
   Muted,
@@ -21,17 +22,19 @@ import {
   getAgreement,
   getOrder,
   getTradeByOrder,
+  listMessages,
   type StoredAgreement,
   type TradeRow,
 } from '../../lib/storage/repositories';
 import { startTake, type TradeContext } from '../../lib/trade/take';
 import { isTerminal } from '../../lib/trade/state';
-import { fundEscrow } from '../../lib/escrow/fund';
+import { checkFunding } from '../../lib/escrow/fund';
 import { markFiatSent } from '../../lib/trade/fiatSent';
 import { releaseEscrow } from '../../lib/escrow/release';
 import { cancelEscrow } from '../../lib/escrow/cancel';
 import { timeoutView } from '../../lib/escrow/locktime';
 import { escrowProgramHash } from '../../lib/escrow/provider';
+import { chatTextFromStored, sendChatMessage } from '../../lib/trade/chat';
 import { shortId } from '../../lib/trade/ids';
 import type { Order } from '../../lib/validation/schemas';
 import { errorMessage } from '../../lib/errors';
@@ -45,6 +48,13 @@ const STATUS_LABELS: Record<TradeRow['status'], string> = {
   released: 'Liberado',
   refunded: 'Devuelto',
   cancelled: 'Cancelado',
+};
+
+type ChatView = {
+  id: string;
+  authorPubkey: string;
+  text: string;
+  createdAt: string;
 };
 
 export default function TradeScreen() {
@@ -62,6 +72,9 @@ export default function TradeScreen() {
   const [order, setOrder] = useState<Order | null>(null);
   const [trade, setTrade] = useState<TradeRow | null>(null);
   const [agreement, setAgreement] = useState<StoredAgreement | null>(null);
+  const [messages, setMessages] = useState<ChatView[]>([]);
+  const [payoutAddress, setPayoutAddress] = useState(address);
+  const [chatText, setChatText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -76,10 +89,31 @@ export default function TradeScreen() {
     setTrade(currentTrade);
     if (currentTrade) {
       setAgreement(await getAgreement(db, currentTrade.id));
+      const stored = await listMessages(db, currentTrade.id);
+      setMessages(
+        stored.flatMap(item => {
+          const text = chatTextFromStored(item.content);
+          return text
+            ? [
+                {
+                  id: item.eventId,
+                  authorPubkey: item.authorPubkey,
+                  text,
+                  createdAt: item.createdAt,
+                },
+              ]
+            : [];
+        })
+      );
     } else {
       setAgreement(null);
+      setMessages([]);
     }
   }, [id]);
+
+  useEffect(() => {
+    if (!payoutAddress && address) setPayoutAddress(address);
+  }, [address, payoutAddress]);
 
   useFocusEffect(
     useCallback(() => {
@@ -120,6 +154,55 @@ export default function TradeScreen() {
     };
   }, [wallet, nostr, arkade, address, settings]);
 
+  // Comprueba el fondeo externo en segundo plano; ambos roles deben verlo
+  // aunque el DM de aviso se pierda.
+  useEffect(() => {
+    if (sessionStatus !== 'unlocked' || !trade || !agreement) return;
+    if (trade.status !== 'escrow_derived') return;
+    if (!wallet || !nostr || !arkade) return;
+    let cancelled = false;
+
+    const attempt = async () => {
+      try {
+        const db = await getExecutor();
+        await checkFunding(
+          {
+            db,
+            client: arkade.client,
+            nostr,
+            wallet,
+            address,
+            settings,
+            arkadeWallet: arkade.wallet,
+          },
+          trade.id
+        );
+        if (!cancelled) await load();
+      } catch {
+        // El índice puede tardar; el botón manual muestra el motivo.
+      }
+    };
+
+    const first = setTimeout(() => void attempt(), 3000);
+    const timer = setInterval(() => void attempt(), 10_000);
+    return () => {
+      cancelled = true;
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [
+    sessionStatus,
+    trade?.id,
+    trade?.status,
+    agreement,
+    wallet,
+    nostr,
+    arkade,
+    address,
+    settings,
+    load,
+  ]);
+
   const runAction = async (action: (ctx: TradeContext) => Promise<unknown>) => {
     setError('');
     setBusy(true);
@@ -138,13 +221,21 @@ export default function TradeScreen() {
   const onTake = () =>
     runAction(async ctx => {
       if (!order) return;
-      await startTake(ctx, order);
+      await startTake(ctx, order, payoutAddress);
     });
 
-  const onFund = () =>
+  const onCheckFunding = () =>
     runAction(async ctx => {
       if (!trade) return;
-      await fundEscrow(ctx, trade.id);
+      await checkFunding(ctx, trade.id);
+    });
+
+  const onSendChat = () =>
+    runAction(async ctx => {
+      if (!trade) return;
+      if (!chatText.trim()) throw new Error('Escribe un mensaje.');
+      await sendChatMessage(ctx, trade.id, chatText);
+      setChatText('');
     });
 
   const onFiatSent = () =>
@@ -252,10 +343,19 @@ export default function TradeScreen() {
                 {new Date(agreement.agreement.timeoutAt * 1000).toLocaleString()}
               </Text>
               <Muted>{timeout?.label}</Muted>
+              <Label>Reembolso al vendedor</Label>
+              <Text style={styles.mono} selectable>
+                {agreement.agreement.sellerPayoutAddress}
+              </Text>
+              <Label>Cobro del comprador</Label>
+              <Text style={styles.mono} selectable>
+                {agreement.agreement.buyerPayoutAddress}
+              </Text>
               {trade.status === 'escrow_derived' ? (
                 <Muted>
-                  Compara la dirección y los hashes con la otra parte. Solo el
-                  vendedor de sats fondea, y solo después de esa comparación.
+                  {isSeller
+                    ? `Envía exactamente ${agreement.agreement.sats.toLocaleString()} sats a la dirección del escrow desde tu billetera externa. Esta app no fondea por ti; solo comprueba el índice.`
+                    : 'El vendedor de sats debe enviar los sats desde su billetera externa. La app comprobará el índice automáticamente.'}
                 </Muted>
               ) : trade.status === 'funded' ? (
                 <Muted>
@@ -310,23 +410,39 @@ export default function TradeScreen() {
       {!mine &&
       (order.status === 'pending' ||
         (trade && !agreement && trade.status === 'taken')) ? (
-        <Button
-          label={
-            busy
-              ? 'Enviando…'
-              : trade
-                ? 'Reenviar solicitud al maker'
-                : 'Tomar orden'
-          }
-          onPress={onTake}
-          disabled={busy}
-        />
+        <>
+          <Label>
+            {isSeller
+              ? 'Dirección de reembolso (tark1…)'
+              : 'Dirección donde recibirás los sats (tark1…)'}
+          </Label>
+          <Field
+            value={payoutAddress}
+            onChangeText={setPayoutAddress}
+            placeholder="tark1…"
+          />
+          <Muted>
+            Puede ser una billetera externa. No se publica en Nostr; viaja cifrada
+            en los términos.
+          </Muted>
+          <Button
+            label={
+              busy
+                ? 'Enviando…'
+                : trade
+                  ? 'Reenviar solicitud al maker'
+                  : 'Tomar orden'
+            }
+            onPress={onTake}
+            disabled={busy}
+          />
+        </>
       ) : null}
 
-      {trade && agreement && isSeller && trade.status === 'escrow_derived' ? (
+      {trade && agreement && trade.status === 'escrow_derived' ? (
         <Button
-          label={busy ? 'Fondeando…' : 'Fondear escrow'}
-          onPress={onFund}
+          label={busy ? 'Comprobando…' : 'Ya fondeé: comprobar escrow'}
+          onPress={onCheckFunding}
           disabled={busy}
         />
       ) : null}
@@ -369,6 +485,51 @@ export default function TradeScreen() {
         )
       ) : null}
 
+      {trade ? (
+        <Card>
+          <Label>Mensajes privados</Label>
+          <Muted>
+            Cifrados de extremo a extremo con NIP-17. Úsalos para acordar el pago
+            fiat (tarjeta, teléfono, cuenta). Nunca envíes tu frase semilla.
+          </Muted>
+          {messages.length === 0 ? (
+            <Muted>Aún no hay mensajes en este comercio.</Muted>
+          ) : (
+            messages.map(message => {
+              const own = message.authorPubkey === wallet.nostr.pubkey;
+              return (
+                <View
+                  key={message.id}
+                  style={own ? styles.bubbleOwn : styles.bubble}
+                >
+                  <Text style={styles.bubbleAuthor}>
+                    {own ? 'Tú' : 'Contraparte'} ·{' '}
+                    {new Date(message.createdAt).toLocaleTimeString()}
+                  </Text>
+                  <Text style={styles.bubbleText} selectable>
+                    {message.text}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+          <Field
+            value={chatText}
+            onChangeText={setChatText}
+            placeholder="Escribe un mensaje…"
+            multiline
+            maxLength={1000}
+            style={styles.chatInput}
+          />
+          <Button
+            label={busy ? 'Enviando…' : 'Enviar mensaje'}
+            variant="secondary"
+            onPress={onSendChat}
+            disabled={busy || chatText.trim().length === 0}
+          />
+        </Card>
+      ) : null}
+
       <Card>
         <Text style={styles.warnTitle}>Sin árbitro</Text>
         <Muted>
@@ -393,4 +554,23 @@ const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 14 },
   mono: { color: colors.text, fontSize: 11, lineHeight: 16 },
   warnTitle: { color: colors.danger, fontSize: 15, fontWeight: '700' },
+  bubble: {
+    backgroundColor: colors.cardAlt,
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+    alignSelf: 'flex-start',
+    maxWidth: '90%',
+  },
+  bubbleOwn: {
+    backgroundColor: '#2B2308',
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+    alignSelf: 'flex-end',
+    maxWidth: '90%',
+  },
+  bubbleAuthor: { color: colors.muted, fontSize: 10 },
+  bubbleText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  chatInput: { minHeight: 72, textAlignVertical: 'top' },
 });

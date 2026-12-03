@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -20,6 +20,7 @@ import { getExecutor } from '../../lib/storage/db';
 import { getWalletProfile } from '../../lib/identity/wallet';
 import { newOrderId } from '../../lib/nostr/orders';
 import { publishAndStoreOrder } from '../../lib/trade/orders';
+import { assertPayoutAddress } from '../../lib/escrow/address';
 import {
   orderInputSchema,
   type Currency,
@@ -35,17 +36,22 @@ const CURRENCIES = [
 
 export default function NewOrderScreen() {
   const router = useRouter();
-  const { status, hasWallet, nostr, settings } = useSession();
+  const { status, hasWallet, nostr, settings, address } = useSession();
   const [side, setSide] = useState<Side>('sell');
   const [sats, setSats] = useState('10000');
   const [fiatAmount, setFiatAmount] = useState('10.00');
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency);
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [payoutAddress, setPayoutAddress] = useState(address);
   const [expiryMinutes, setExpiryMinutes] = useState(
     String(settings.orderExpiryMinutes)
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!payoutAddress && address) setPayoutAddress(address);
+  }, [address, payoutAddress]);
 
   if (status === 'loading') {
     return <Screen><Text style={styles.loading}>Cargando…</Text></Screen>;
@@ -73,6 +79,7 @@ export default function NewOrderScreen() {
         paymentMethod,
         expiresAt: Math.floor(Date.now() / 1000) + minutes * 60,
       });
+      const refundAddress = assertPayoutAddress(payoutAddress);
       const db = await getExecutor();
       const profile = await getWalletProfile(db);
       if (!profile?.backupConfirmedAt) {
@@ -81,6 +88,7 @@ export default function NewOrderScreen() {
       await publishAndStoreOrder(db, nostr, {
         ...input,
         id: newOrderId(),
+        payoutAddress: refundAddress,
       });
       router.replace('/');
     } catch (caught) {
@@ -113,6 +121,22 @@ export default function NewOrderScreen() {
 
         <Label>Sats</Label>
         <Field value={sats} onChangeText={setSats} keyboardType="number-pad" />
+
+        <Label>
+          {side === 'sell'
+            ? 'Dirección de reembolso (tark1…)'
+            : 'Dirección donde recibirás los sats (tark1…)'}
+        </Label>
+        <Field
+          value={payoutAddress}
+          onChangeText={setPayoutAddress}
+          placeholder="tark1…"
+          autoCapitalize="none"
+        />
+        <Muted>
+          Puede ser una billetera externa. La billetera de esta app solo firma el
+          escrow; no fondea ni cobra por ti. Esta dirección no se publica en Nostr.
+        </Muted>
 
         <Label>Monto fiat</Label>
         <Field

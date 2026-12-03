@@ -20,7 +20,7 @@ import {
   selectExactOutput,
 } from '../src/lib/escrow/verifyFunding';
 import {
-  fundEscrow,
+  checkFunding,
   handleFundedEnvelope,
   MIN_FUNDING_MARGIN_SECONDS,
 } from '../src/lib/escrow/fund';
@@ -167,6 +167,8 @@ const tradeRow = (overrides: Partial<TradeRow> = {}): TradeRow => ({
   escrowAddress: SELLER_ADDRESS,
   escrowAgreementHash: null,
   contractProgramHash: escrowProgramHash(),
+  sellerPayoutAddress: SELLER_ADDRESS,
+  buyerPayoutAddress: BUYER_ADDRESS,
   fundingTxid: null,
   releaseTxid: null,
   cancelTxid: null,
@@ -255,34 +257,34 @@ describe('US3 funding and release', () => {
     expect(attestation.signature).toEqual(SIGNATURE);
   });
 
-  it('only the seller can fund and only after the escrow is derived', async () => {
+  it('lets either party confirm external funding, but only after derivation', async () => {
     const { db, agreement } = await setup();
-    const sellerNostr = makeNostr();
     const buyerCtx = contextFor({
       db,
       client: makeClient([coin(SATS)]),
       nostr: makerClient(),
       wallet: makeWallet(BUYER_NOSTR, BUYER_ARKADE),
     });
-    await expect(fundEscrow(buyerCtx, TRADE_ID)).rejects.toThrow(/vendedor/);
+    // El comprador también ve el índice; no necesita el DM del vendedor.
+    const buyerResult = await checkFunding(buyerCtx, TRADE_ID);
+    expect(buyerResult.trade.status).toBe('funded');
 
-    const sellerCtx = contextFor({
+    const outsider = contextFor({
       db,
       client: makeClient([coin(SATS)]),
-      nostr: sellerNostr.client,
-      wallet: makeWallet(SELLER_NOSTR, SELLER_ARKADE),
+      nostr: makeNostr().client,
+      wallet: makeWallet(hex64('c'), bytesToHex(publicKey(30))),
     });
-    await expect(fundEscrow(sellerCtx, TRADE_ID)).rejects.toThrow(/billetera/i);
+    await expect(checkFunding(outsider, TRADE_ID)).rejects.toThrow(/participas/);
 
     const early = await setup({ status: 'created' });
     const notDerived = contextFor({
       db: early.db,
       client: makeClient([coin(SATS)]),
-      nostr: sellerNostr.client,
+      nostr: makerClient(),
       wallet: makeWallet(SELLER_NOSTR, SELLER_ARKADE),
-      arkadeWallet: { send: async () => FUNDING_TXID },
     });
-    await expect(fundEscrow(notDerived, TRADE_ID)).rejects.toThrow(/transición/i);
+    await expect(checkFunding(notDerived, TRADE_ID)).rejects.toThrow(/transición/i);
     expect(agreement.sats).toBe(SATS);
   });
 
@@ -305,30 +307,26 @@ describe('US3 funding and release', () => {
       client: makeClient([coin(SATS)]),
       nostr: makeNostr().client,
       wallet: makeWallet(SELLER_NOSTR, SELLER_ARKADE),
-      arkadeWallet: { send: async () => FUNDING_TXID },
     });
-    await expect(fundEscrow(ctx, TRADE_ID)).rejects.toThrow(/timeout/);
+    await expect(checkFunding(ctx, TRADE_ID)).rejects.toThrow(/timeout/);
   });
 
-  it('funds, verifies the output, and notifies the buyer idempotently', async () => {
+  it('confirms the external output and notifies the buyer idempotently', async () => {
     const { db } = await setup();
     const nostr = makeNostr();
-    const send = jest.fn(async () => FUNDING_TXID);
     const ctx = contextFor({
       db,
       client: makeClient([coin(SATS)]),
       nostr: nostr.client,
       wallet: makeWallet(SELLER_NOSTR, SELLER_ARKADE),
-      arkadeWallet: { send },
     });
 
-    const result = await fundEscrow(ctx, TRADE_ID);
+    const result = await checkFunding(ctx, TRADE_ID);
     expect(result.fundingTxid).toBe(FUNDING_TXID);
     expect((await getTrade(db, TRADE_ID))?.status).toBe('funded');
     expect(nostr.sent[0].to).toBe(BUYER_NOSTR);
 
-    await fundEscrow(ctx, TRADE_ID);
-    expect(send).toHaveBeenCalledTimes(1);
+    await checkFunding(ctx, TRADE_ID);
     expect(nostr.sent).toHaveLength(2);
   });
 

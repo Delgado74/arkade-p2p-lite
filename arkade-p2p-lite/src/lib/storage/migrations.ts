@@ -2,7 +2,7 @@
  * Migraciones idempotentes. El runner recibe un executor mínimo para poder
  * probarse en Node sin `expo-sqlite`.
  */
-import { MIGRATION_001, SCHEMA_VERSION } from './schema';
+import { MIGRATION_001, MIGRATION_002, SCHEMA_VERSION } from './schema';
 
 export type SqlValue = string | number | null | Uint8Array;
 
@@ -18,6 +18,7 @@ export type Migration = { version: number; sql: string };
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_001 },
+  { version: 2, sql: MIGRATION_002 },
 ];
 
 const ISO = () => new Date().toISOString();

@@ -22,6 +22,8 @@ export type TradeRow = {
   escrowAddress: string | null;
   escrowAgreementHash: string | null;
   contractProgramHash: string | null;
+  sellerPayoutAddress: string | null;
+  buyerPayoutAddress: string | null;
   fundingTxid: string | null;
   releaseTxid: string | null;
   cancelTxid: string | null;
@@ -46,6 +48,8 @@ type TradeDbRow = {
   escrow_address: string | null;
   escrow_agreement_hash: string | null;
   contract_program_hash: string | null;
+  seller_payout_address: string | null;
+  buyer_payout_address: string | null;
   funding_txid: string | null;
   release_txid: string | null;
   cancel_txid: string | null;
@@ -70,6 +74,8 @@ const toTrade = (row: TradeDbRow): TradeRow => ({
   escrowAddress: row.escrow_address,
   escrowAgreementHash: row.escrow_agreement_hash,
   contractProgramHash: row.contract_program_hash,
+  sellerPayoutAddress: row.seller_payout_address,
+  buyerPayoutAddress: row.buyer_payout_address,
   fundingTxid: row.funding_txid,
   releaseTxid: row.release_txid,
   cancelTxid: row.cancel_txid,
@@ -127,9 +133,11 @@ export async function upsertOrder(
   await db.runAsync(
     'INSERT INTO orders (id, event_id, side, sats, fiat_amount, currency, ' +
       'payment_method, maker_pubkey, expires_at, status, raw_event, ' +
-      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+      'payout_address, created_at, updated_at) VALUES ' +
+      '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
       'ON CONFLICT(id) DO UPDATE SET event_id = excluded.event_id, ' +
       'status = excluded.status, raw_event = excluded.raw_event, ' +
+      'payout_address = COALESCE(orders.payout_address, excluded.payout_address), ' +
       'updated_at = excluded.updated_at',
     [
       order.id,
@@ -143,6 +151,7 @@ export async function upsertOrder(
       new Date(order.expiresAt * 1000).toISOString(),
       order.status,
       order.rawEvent,
+      order.payoutAddress ?? null,
       stamp,
       stamp,
     ]
@@ -173,6 +182,7 @@ type OrderDbRow = {
   expires_at: string;
   status: OrderStatus;
   raw_event: string;
+  payout_address: string | null;
   created_at: string;
 };
 
@@ -189,6 +199,7 @@ const toOrder = (row: OrderDbRow): Order => ({
   expiresAt: Math.floor(new Date(row.expires_at).getTime() / 1000),
   createdAt: Math.floor(new Date(row.created_at).getTime() / 1000),
   rawEvent: row.raw_event,
+  payoutAddress: row.payout_address,
 });
 
 export async function listOrders(
@@ -231,10 +242,11 @@ export async function insertTrade(db: SqlExecutor, trade: TradeRow): Promise<voi
   await db.runAsync(
     'INSERT INTO trades (id, order_id, sats_seller_pubkey, fiat_buyer_pubkey, ' +
       'sats, fiat_amount, currency, payment_method, status, escrow_address, ' +
-      'escrow_agreement_hash, contract_program_hash, funding_txid, ' +
+      'escrow_agreement_hash, contract_program_hash, seller_payout_address, ' +
+      'buyer_payout_address, funding_txid, ' +
       'release_txid, cancel_txid, funded_at, fiat_sent_at, released_at, ' +
       'refunded_at, created_at, updated_at) VALUES ' +
-      '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       trade.id,
       trade.orderId,
@@ -248,6 +260,8 @@ export async function insertTrade(db: SqlExecutor, trade: TradeRow): Promise<voi
       trade.escrowAddress,
       trade.escrowAgreementHash,
       trade.contractProgramHash,
+      trade.sellerPayoutAddress,
+      trade.buyerPayoutAddress,
       trade.fundingTxid,
       trade.releaseTxid,
       trade.cancelTxid,
@@ -301,6 +315,8 @@ export async function listTrades(
 }
 
 const TRADE_UPDATE_COLUMNS = {
+  sellerPayoutAddress: 'seller_payout_address',
+  buyerPayoutAddress: 'buyer_payout_address',
   fundingTxid: 'funding_txid',
   releaseTxid: 'release_txid',
   cancelTxid: 'cancel_txid',

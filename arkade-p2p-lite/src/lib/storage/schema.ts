@@ -5,7 +5,7 @@
  * Nota: `expo-sqlite` ejecuta una migración por versión; cada sentencia se
  * separa con `;` y se aplica en orden.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const MIGRATION_001 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -140,4 +140,14 @@ CREATE TABLE IF NOT EXISTS cursors (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+`;
+
+/**
+ * v2: direcciones externas. La billetera de la app solo firma; los sats del
+ * escrow se fondean y se cobran en billeteras indicadas por cada parte.
+ */
+export const MIGRATION_002 = `
+ALTER TABLE orders ADD COLUMN payout_address TEXT;
+ALTER TABLE trades ADD COLUMN seller_payout_address TEXT;
+ALTER TABLE trades ADD COLUMN buyer_payout_address TEXT;
 `;

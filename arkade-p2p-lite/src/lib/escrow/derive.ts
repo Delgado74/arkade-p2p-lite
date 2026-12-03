@@ -3,60 +3,41 @@
  * la misma dirección antes de fondear.
  */
 import {
-  DefaultVtxo,
   timelockToSequence,
   type Arkade,
 } from '@arkade-os/sdk';
-import { toHex, fromHex } from '../crypto/hash';
+import { toHex } from '../crypto/hash';
 import {
   escrowContractArgs,
   type EscrowAgreement,
   type PayoutScript,
 } from './agreement';
 import { loadEscrowProgram, type EscrowProgram } from './provider';
+import { payoutScriptFromAddress } from './address';
 
 /**
- * Script de pago de una parte: su vault por defecto con el operador y el exit
- * delay pineados. No es su dirección Nostr ni su clave sin tweak.
+ * Scripts de pago de una parte vienen de su dirección externa, nunca de la
+ * clave que firma el escrow.
  */
-export function payoutScriptFor(
-  xOnlyPubkey: string,
-  serverPubKey: Uint8Array,
-  exitDelaySeconds: number
-): PayoutScript {
-  const vtxo = new DefaultVtxo.Script({
-    pubKey: fromHex(xOnlyPubkey),
-    serverPubKey,
-    csvTimelock: { type: 'seconds', value: BigInt(exitDelaySeconds) },
-  });
-  return { program: toHex(vtxo.tweakedPublicKey), version: 1 };
-}
-
 export type EscrowPayouts = {
   seller: PayoutScript;
   buyer: PayoutScript;
   exit: bigint;
 };
 
-/** Scripts de salida y secuencia de salida unilateral del acuerdo. */
-export function escrowPayouts(
-  client: Arkade,
-  agreement: EscrowAgreement
-): EscrowPayouts {
-  const exitDelay = agreement.operatorExitDelay;
+/**
+ * Scripts de pago tomados de las direcciones externas del acuerdo. La clave
+ * de firma no decide el destino: el contrato paga a la billetera indicada.
+ */
+export function escrowPayouts(agreement: EscrowAgreement): EscrowPayouts {
   return {
-    seller: payoutScriptFor(
-      agreement.satsSellerArkadePubkey,
-      client.serverKey,
-      exitDelay
-    ),
-    buyer: payoutScriptFor(
-      agreement.fiatBuyerArkadePubkey,
-      client.serverKey,
-      exitDelay
-    ),
+    seller: payoutScriptFromAddress(agreement.sellerPayoutAddress),
+    buyer: payoutScriptFromAddress(agreement.buyerPayoutAddress),
     exit: BigInt(
-      timelockToSequence({ type: 'seconds', value: BigInt(exitDelay) })
+      timelockToSequence({
+        type: 'seconds',
+        value: BigInt(agreement.operatorExitDelay),
+      })
     ),
   };
 }
@@ -97,7 +78,7 @@ export function escrowContract(
   agreement: EscrowAgreement
 ): EscrowContract {
   assertOperatorMatches(client, agreement);
-  const payouts = escrowPayouts(client, agreement);
+  const payouts = escrowPayouts(agreement);
   const args = escrowContractArgs(agreement, payouts, payouts.exit);
   return client.contract(loadEscrowProgram(), args);
 }
@@ -110,7 +91,7 @@ export function deriveEscrow(
   client: Arkade,
   agreement: EscrowAgreement
 ): DerivedEscrow {
-  const payouts = escrowPayouts(client, agreement);
+  const payouts = escrowPayouts(agreement);
   const args = escrowContractArgs(agreement, payouts, payouts.exit);
 
   const program = loadEscrowProgram();

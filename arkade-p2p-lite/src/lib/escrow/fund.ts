@@ -1,10 +1,12 @@
 /**
- * Fondeo del escrow por el vendedor de sats (US3).
+ * Fondeo externo del escrow (US3, revisado).
  *
- * Solo el vendedor de sats fondea. Antes de enviar se reconstruye el contrato
- * desde el acuerdo guardado, se comprueba el operador y se exige un timeout
- * con margen suficiente. Después se verifica la salida en el índice y se avisa
- * al comprador por DM.
+ * La billetera de la app solo firma: el vendedor de sats envía los sats desde
+ * una billetera externa a la dirección del covenant. La app no gasta fondos
+ * propios; solo comprueba el índice y avisa a la contraparte.
+ *
+ * Cualquiera de las dos partes puede comprobar el fondeo, así que un DM
+ * perdido no bloquea al comprador: ambos ven la misma salida on-chain.
  */
 import { assertOperatorMatches, escrowContract } from './derive';
 import {
@@ -27,7 +29,7 @@ import {
   type TradeEnvelope,
 } from '../validation/schemas';
 
-/** Margen mínimo que debe quedar antes del timeout para fondear. */
+/** Margen mínimo que debe quedar antes del timeout para confirmar el fondeo. */
 export const MIN_FUNDING_MARGIN_SECONDS = 60;
 
 export type FundingResult = {
@@ -37,20 +39,6 @@ export type FundingResult = {
 };
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
-
-/** El escrow se fondeó y se está esperando su confirmación en el índice. */
-export class FundingPendingError extends Error {
-  readonly fundingTxid: string;
-
-  constructor(fundingTxid: string, cause: string) {
-    super(
-      `La transacción ${fundingTxid} se envió, pero el índice todavía no muestra ` +
-        `la salida del escrow. ${cause}`
-    );
-    this.name = 'FundingPendingError';
-    this.fundingTxid = fundingTxid;
-  }
-}
 
 function buildFundedEnvelope(
   trade: TradeRow,
@@ -87,18 +75,20 @@ async function sendFundedNotice(
 }
 
 /**
- * Fondea el escrow. Es idempotente: si el comercio ya está fondeado, verifica
- * la salida existente y reenvía el aviso en lugar de mover sats otra vez.
+ * Comprueba el fondeo externo y actualiza el comercio. Idempotente: si ya
+ * estaba fondeado, reenvía el aviso (solo el vendedor) sin tocar fondos.
  */
-export async function fundEscrow(
+export async function checkFunding(
   ctx: TradeContext,
   tradeId: string
 ): Promise<FundingResult> {
   const trade = await getTrade(ctx.db, tradeId);
   if (!trade) throw new Error('Comercio desconocido.');
-  if (trade.satsSellerPubkey !== ctx.wallet.nostr.pubkey) {
-    throw new Error('Solo el vendedor de sats puede fondear el escrow.');
+  const self = ctx.wallet.nostr.pubkey;
+  if (self !== trade.satsSellerPubkey && self !== trade.fiatBuyerPubkey) {
+    throw new Error('No participas en este comercio.');
   }
+  const isSeller = self === trade.satsSellerPubkey;
 
   const stored = await getAgreement(ctx.db, trade.id);
   if (!stored) {
@@ -110,73 +100,66 @@ export async function fundEscrow(
     throw new Error('El comercio no tiene dirección de escrow.');
   }
 
-  if (
-    trade.status === 'funded' ||
-    trade.status === 'fiat_sent' ||
-    trade.status === 'released'
-  ) {
-    const output = await verifyFunding(ctx.client, stored.agreement);
-    const fundingTxid = trade.fundingTxid ?? output.txid;
-    await sendFundedNotice(ctx, trade, fundingTxid, stored.address);
-    return { trade, fundingTxid, output };
-  }
-
-  assertTransition(trade.status, 'funded');
-
-  const remaining = stored.agreement.timeoutAt - nowSeconds();
-  if (remaining < MIN_FUNDING_MARGIN_SECONDS) {
-    throw new Error(
-      `Quedan ${remaining} s y el timeout debe estar al menos ` +
-        `${MIN_FUNDING_MARGIN_SECONDS} s en el futuro para fondear.`
-    );
-  }
-
-  const wallet = ctx.arkadeWallet;
-  if (!wallet) throw new Error('La billetera Arkade no está disponible.');
-
-  // Reconstruir el contrato asegura que la dirección enviada es exactamente la
-  // del acuerdo, no un valor guardado que podría haberse corrompido.
+  // Reconstruir el contrato asegura que la dirección consultada es la del
+  // acuerdo y no un valor local corrupto.
   const contract = escrowContract(ctx.client, stored.agreement);
   if (contract.address !== stored.address) {
     throw new Error('La dirección derivada no coincide con la dirección guardada.');
   }
 
-  let fundingTxid: string;
-  try {
-    fundingTxid = await wallet.send({
-      recipients: [{ address: contract.address, amount: stored.agreement.sats }],
-      validUntil: stored.agreement.timeoutAt,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Error desconocido.';
-    throw new Error(`No se pudo enviar el fondeo: ${message}`);
+  if (trade.status === 'funded' || trade.status === 'fiat_sent' || trade.status === 'released') {
+    const output = await verifyFunding(ctx.client, stored.agreement);
+    const fundingTxid = trade.fundingTxid ?? output.txid;
+    if (!trade.fundingTxid) {
+      await updateTrade(ctx.db, trade.id, {
+        fundingTxid,
+        fundedAt: trade.fundedAt ?? nowIso(),
+      });
+    }
+    if (isSeller) {
+      await sendFundedNotice(ctx, trade, fundingTxid, stored.address);
+    }
+    return { trade, fundingTxid, output };
   }
 
-  let output: FundedOutput;
-  try {
-    output = await waitForFunding(ctx.client, stored.agreement);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Error desconocido.';
-    throw new FundingPendingError(fundingTxid, message);
+  assertTransition(trade.status, 'funded');
+
+  if (isSeller) {
+    const remaining = stored.agreement.timeoutAt - nowSeconds();
+    if (remaining < MIN_FUNDING_MARGIN_SECONDS) {
+      throw new Error(
+        `Quedan ${remaining} s y el timeout debe estar al menos ` +
+          `${MIN_FUNDING_MARGIN_SECONDS} s en el futuro para confirmar el fondeo.`
+      );
+    }
   }
+
+  // El índice puede tardar unos segundos en mostrar la transacción externa.
+  const output = await waitForFunding(ctx.client, stored.agreement, {
+    attempts: 3,
+    delayMs: 1200,
+  });
 
   const stamp = nowIso();
   await updateTrade(ctx.db, trade.id, {
     status: 'funded',
-    fundingTxid,
+    fundingTxid: output.txid,
     fundedAt: stamp,
   });
-  await sendFundedNotice(ctx, trade, fundingTxid, stored.address);
+
+  if (isSeller) {
+    await sendFundedNotice(ctx, trade, output.txid, stored.address);
+  }
 
   return {
     trade: {
       ...trade,
       status: 'funded',
-      fundingTxid,
+      fundingTxid: output.txid,
       fundedAt: stamp,
       updatedAt: stamp,
     },
-    fundingTxid,
+    fundingTxid: output.txid,
     output,
   };
 }

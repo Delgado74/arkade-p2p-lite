@@ -153,6 +153,8 @@ const tradeRow = (overrides: Partial<TradeRow> = {}): TradeRow => ({
   escrowAddress: SELLER_ADDRESS,
   escrowAgreementHash: null,
   contractProgramHash: escrowProgramHash(),
+  sellerPayoutAddress: SELLER_ADDRESS,
+  buyerPayoutAddress: BUYER_ADDRESS,
   fundingTxid: FUNDING_TXID,
   releaseTxid: null,
   cancelTxid: null,
