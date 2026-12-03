@@ -73,7 +73,10 @@ export default function TradeScreen() {
   const [trade, setTrade] = useState<TradeRow | null>(null);
   const [agreement, setAgreement] = useState<StoredAgreement | null>(null);
   const [messages, setMessages] = useState<ChatView[]>([]);
-  const [payoutAddress, setPayoutAddress] = useState(address);
+  const [typedPayoutAddress, setTypedPayoutAddress] = useState('');
+  // Sin efecto: si el campo está vacío se propone la dirección de la sesión,
+  // que puede aparecer después de montar la pantalla.
+  const payoutAddress = typedPayoutAddress || address || '';
   const [chatText, setChatText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,10 +113,6 @@ export default function TradeScreen() {
       setMessages([]);
     }
   }, [id]);
-
-  useEffect(() => {
-    if (!payoutAddress && address) setPayoutAddress(address);
-  }, [address, payoutAddress]);
 
   useFocusEffect(
     useCallback(() => {
@@ -156,9 +155,12 @@ export default function TradeScreen() {
 
   // Comprueba el fondeo externo en segundo plano; ambos roles deben verlo
   // aunque el DM de aviso se pierda.
+  const tradeId = trade?.id;
+  const tradeStatus = trade?.status;
+
   useEffect(() => {
-    if (sessionStatus !== 'unlocked' || !trade || !agreement) return;
-    if (trade.status !== 'escrow_derived') return;
+    if (sessionStatus !== 'unlocked' || !tradeId || !agreement) return;
+    if (tradeStatus !== 'escrow_derived') return;
     if (!wallet || !nostr || !arkade) return;
     let cancelled = false;
 
@@ -175,7 +177,7 @@ export default function TradeScreen() {
             settings,
             arkadeWallet: arkade.wallet,
           },
-          trade.id
+          tradeId
         );
         if (!cancelled) await load();
       } catch {
@@ -192,8 +194,8 @@ export default function TradeScreen() {
     };
   }, [
     sessionStatus,
-    trade?.id,
-    trade?.status,
+    tradeId,
+    tradeStatus,
     agreement,
     wallet,
     nostr,
@@ -418,7 +420,7 @@ export default function TradeScreen() {
           </Label>
           <Field
             value={payoutAddress}
-            onChangeText={setPayoutAddress}
+            onChangeText={setTypedPayoutAddress}
             placeholder="tark1…"
           />
           <Muted>

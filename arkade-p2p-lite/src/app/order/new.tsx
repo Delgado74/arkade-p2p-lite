@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -42,16 +42,15 @@ export default function NewOrderScreen() {
   const [fiatAmount, setFiatAmount] = useState('10.00');
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency);
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [payoutAddress, setPayoutAddress] = useState(address);
+  const [typedPayoutAddress, setTypedPayoutAddress] = useState('');
+  // Sin efecto: si el campo está vacío se propone la dirección de la sesión,
+  // que puede aparecer después de montar la pantalla.
+  const payoutAddress = typedPayoutAddress || address || '';
   const [expiryMinutes, setExpiryMinutes] = useState(
     String(settings.orderExpiryMinutes)
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!payoutAddress && address) setPayoutAddress(address);
-  }, [address, payoutAddress]);
 
   if (status === 'loading') {
     return <Screen><Text style={styles.loading}>Cargando…</Text></Screen>;
@@ -129,7 +128,7 @@ export default function NewOrderScreen() {
         </Label>
         <Field
           value={payoutAddress}
-          onChangeText={setPayoutAddress}
+          onChangeText={setTypedPayoutAddress}
           placeholder="tark1…"
           autoCapitalize="none"
         />
