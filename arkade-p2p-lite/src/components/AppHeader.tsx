@@ -30,8 +30,8 @@ const MENU: { key: AppSection; label: string; description: string; href: string 
   ];
 
 /**
- * Barra superior con las tres secciones principales y un menú lateral con
- * Cuenta, Configuración y Acerca de. Sin librerías de navegación extra.
+ * Cabecera mínima con el botón de menú en la esquina superior izquierda. Las
+ * tres secciones principales viven en una barra fija al pie (`BottomTabs`).
  */
 export function AppHeader({ active }: { active: AppSection }) {
   const router = useRouter();
@@ -45,20 +45,6 @@ export function AppHeader({ active }: { active: AppSection }) {
   return (
     <View style={styles.container}>
       <View style={styles.bar}>
-        {TABS.map(tab => (
-          <Pressable
-            key={tab.key}
-            onPress={() => router.replace(tab.href)}
-            style={[styles.tab, active === tab.key && styles.tabActive]}
-            accessibilityRole="tab"
-          >
-            <Text
-              style={[styles.tabText, active === tab.key && styles.tabTextActive]}
-            >
-              {tab.label}
-            </Text>
-          </Pressable>
-        ))}
         <Pressable
           onPress={() => setOpen(true)}
           style={styles.menuButton}
@@ -67,6 +53,8 @@ export function AppHeader({ active }: { active: AppSection }) {
         >
           <Text style={styles.menuIcon}>☰</Text>
         </Pressable>
+        <Text style={styles.brand}>ARKADE P2P</Text>
+        <View style={styles.menuSpacer} />
       </View>
 
       <Modal
@@ -98,43 +86,74 @@ export function AppHeader({ active }: { active: AppSection }) {
   );
 }
 
+/** Barra inferior fija con LIBRO / OPERACIONES / CHAT. */
+export function BottomTabs({ active }: { active: AppSection }) {
+  const router = useRouter();
+  return (
+    <View style={styles.tabs}>
+      {TABS.map(tab => (
+        <Pressable
+          key={tab.key}
+          onPress={() => router.replace(tab.href)}
+          style={[styles.tab, active === tab.key && styles.tabActive]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active === tab.key }}
+        >
+          <Text
+            style={[styles.tabText, active === tab.key && styles.tabTextActive]}
+          >
+            {tab.label}
+          </Text>
+          {active === tab.key ? <View style={styles.tabDot} /> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { marginBottom: 4 },
+  container: { marginBottom: 2 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     paddingBottom: 10,
   },
-  tab: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
-  tabActive: { backgroundColor: colors.cardAlt },
-  tabText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
-  tabTextActive: { color: colors.accent },
+  brand: {
+    color: colors.muted,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
   menuButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  menuIcon: { color: colors.text, fontSize: 16 },
+  menuIcon: { color: colors.text, fontSize: 18 },
+  menuSpacer: { width: 38 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.6)',
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'flex-start',
   },
   drawer: {
-    width: 270,
-    maxWidth: '80%',
+    width: 280,
+    maxWidth: '82%',
     backgroundColor: colors.card,
-    borderLeftWidth: 1,
-    borderLeftColor: colors.border,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
     padding: 18,
+    paddingTop: 32,
     gap: 6,
   },
   drawerTitle: {
@@ -148,4 +167,29 @@ const styles = StyleSheet.create({
   itemLabel: { color: colors.text, fontSize: 16, fontWeight: '600' },
   itemDescription: { color: colors.muted, fontSize: 11 },
   close: { color: colors.muted, fontSize: 14 },
+  tabs: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.card,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: 10,
+  },
+  tabActive: { backgroundColor: colors.cardAlt },
+  tabText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  tabTextActive: { color: colors.accent },
+  tabDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.accent,
+  },
 });

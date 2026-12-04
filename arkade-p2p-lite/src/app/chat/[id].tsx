@@ -14,7 +14,7 @@ import {
   Title,
   colors,
 } from '../../components/ui';
-import { AppHeader } from '../../components/AppHeader';
+import { AppHeader, BottomTabs } from '../../components/AppHeader';
 import { useSession } from '../../lib/session/SessionProvider';
 import { useTradeContext } from '../../lib/useTradeContext';
 import { getExecutor } from '../../lib/storage/db';
@@ -132,8 +132,8 @@ export default function ChatScreen() {
     : '';
 
   return (
-    <Screen>
-      <AppHeader active="chat" />
+    <Screen header={<AppHeader active="chat" />} footer={<BottomTabs active="chat" />}>
+      
       <Title>Chat</Title>
       <Subtitle>
         Mensajes cifrados con NIP-17. Úsalos para acordar el pago fiat (tarjeta,

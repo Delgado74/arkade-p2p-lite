@@ -234,6 +234,15 @@ restarting, recover from lost DMs, and keep chat out of Operaciones.
 
 ---
 
+## Phase 13: Visual polish - bottom tabs, left menu, contrast, keyboard
+
+- [x] T073 [UI] Move LIBRO / OPERACIONES / CHAT into a fixed bottom bar; place the hamburger in the top-left and open the drawer from the left. `src/components/AppHeader.tsx`, `src/components/ui.tsx`.
+- [x] T074 [UI] Fix dark-on-dark text in relays, chat, and seed inputs by merging the caller style instead of letting it replace the base input style; keep the keyboard from covering fields with a resize layout and keyboard-avoiding container. `src/components/ui.tsx`, `app.json`.
+
+**Checkpoint**: Navigation sits at the bottom, the menu opens from the top-left, and every input stays legible and visible above the keyboard.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

@@ -16,6 +16,7 @@ import {
   colors,
 } from '../../components/ui';
 import { TestnetBanner } from '../../components/TestnetBanner';
+import { AppHeader, BottomTabs } from '../../components/AppHeader';
 import { CopyRow } from '../../components/CopyRow';
 import { useSession } from '../../lib/session/SessionProvider';
 import { getExecutor } from '../../lib/storage/db';
@@ -362,7 +363,7 @@ export default function TradeScreen() {
     timeout?.state === 'eligible';
 
   return (
-    <Screen>
+    <Screen header={<AppHeader active="operations" />} footer={<BottomTabs active="operations" />}>
       <Title>Comercio</Title>
       <Subtitle>
         {mine

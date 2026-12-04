@@ -11,7 +11,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { AppHeader } from '../components/AppHeader';
+import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { CopyRow } from '../components/CopyRow';
 import { useSession } from '../lib/session/SessionProvider';
 
@@ -26,8 +26,8 @@ export default function AccountScreen() {
   }
 
   return (
-    <Screen>
-      <AppHeader active="account" />
+    <Screen header={<AppHeader active="account" />} footer={<BottomTabs active="account" />}>
+      
       <Title>Cuenta</Title>
       <Subtitle>
         Esta billetera solo firma los acuerdos y los mensajes. Los sats del

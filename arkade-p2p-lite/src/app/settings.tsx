@@ -14,7 +14,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { AppHeader } from '../components/AppHeader';
+import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { useSession } from '../lib/session/SessionProvider';
 import { errorMessage } from '../lib/errors';
 import { type Currency } from '../lib/validation/schemas';
@@ -76,8 +76,8 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen>
-      <AppHeader active="settings" />
+    <Screen header={<AppHeader active="settings" />} footer={<BottomTabs active="settings" />}>
+      
       <Title>Configuración</Title>
       <Subtitle>
         Solo mutinynet. Los endpoints y el programa de escrow están fijados por

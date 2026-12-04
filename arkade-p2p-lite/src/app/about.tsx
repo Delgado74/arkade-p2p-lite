@@ -9,7 +9,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { AppHeader } from '../components/AppHeader';
+import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { TestnetBanner } from '../components/TestnetBanner';
 import { NETWORK } from '../constants/network';
 import { escrowProgramHash } from '../lib/escrow/provider';
@@ -18,8 +18,8 @@ export default function AboutScreen() {
   const router = useRouter();
 
   return (
-    <Screen>
-      <AppHeader active="about" />
+    <Screen header={<AppHeader active="about" />} footer={<BottomTabs active="about" />}>
+      
       <Title>Acerca de</Title>
       <Subtitle>
         Intercambio P2P de sats por moneda fiat con escrow en Arkade y

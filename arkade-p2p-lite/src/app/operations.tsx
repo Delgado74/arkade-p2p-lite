@@ -12,7 +12,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { AppHeader } from '../components/AppHeader';
+import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { useSession } from '../lib/session/SessionProvider';
 import { useTradeContext } from '../lib/useTradeContext';
 import { getExecutor } from '../lib/storage/db';
@@ -190,8 +190,8 @@ export default function OperationsScreen() {
   };
 
   return (
-    <Screen>
-      <AppHeader active="operations" />
+    <Screen header={<AppHeader active="operations" />} footer={<BottomTabs active="operations" />}>
+      
       <Title>Operaciones</Title>
       <Subtitle>
         Tus comercios en curso y los últimos cerrados. Los botones cambian según

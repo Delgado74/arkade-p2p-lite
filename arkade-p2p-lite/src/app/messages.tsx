@@ -12,7 +12,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { AppHeader } from '../components/AppHeader';
+import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { useSession } from '../lib/session/SessionProvider';
 import { getExecutor } from '../lib/storage/db';
 import {
@@ -114,8 +114,8 @@ export default function MessagesScreen() {
   }
 
   return (
-    <Screen>
-      <AppHeader active="chat" />
+    <Screen header={<AppHeader active="chat" />} footer={<BottomTabs active="chat" />}>
+      
       <Title>Chat</Title>
       <Subtitle>
         Chats privados de tus comercios. Van cifrados con NIP-17: ni los relays

@@ -5,6 +5,8 @@
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,23 +33,40 @@ export const colors = {
 export function Screen({
   children,
   scroll = true,
+  header,
+  footer,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  /** Cabecera fija arriba, fuera del ScrollView. */
+  header?: ReactNode;
+  /** Barra fija al pie, fuera del ScrollView (menú inferior). */
+  footer?: ReactNode;
 }) {
   const content = <View style={styles.inner}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe}>
-      {scroll ? (
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
-          {content}
-        </ScrollView>
-      ) : (
-        content
-      )}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
+      >
+        {header ? <View style={styles.header}>{header}</View> : null}
+        {scroll ? (
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            automaticallyAdjustKeyboardInsets
+          >
+            {content}
+          </ScrollView>
+        ) : (
+          <View style={styles.flex}>{content}</View>
+        )}
+        {footer}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -81,14 +100,19 @@ export function ErrorText({ children }: { children: ReactNode }) {
   return <Text style={styles.error}>{children}</Text>;
 }
 
-export function Field(props: TextInputProps) {
+export function Field({ style, ...props }: TextInputProps) {
+  // `style` se separa del resto para que las pantallas puedan añadir alto sin
+  // perder fondo, borde y color de texto (si se esparce al final lo sobrescribe
+  // y el texto queda oscuro sobre oscuro).
   return (
     <TextInput
       placeholderTextColor={colors.muted}
-      style={[styles.input, props.style]}
+      selectionColor={colors.accent}
+      cursorColor={colors.accent}
+      {...props}
+      style={[styles.input, style]}
       autoCapitalize="none"
       autoCorrect={false}
-      {...props}
     />
   );
 }
@@ -173,7 +197,9 @@ export function Loading() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { padding: 20, paddingBottom: 48, flexGrow: 1 },
+  flex: { flex: 1 },
+  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 },
+  scroll: { padding: 20, paddingBottom: 24, flexGrow: 1 },
   inner: { flex: 1, gap: 14 },
   title: { color: colors.text, fontSize: 26, fontWeight: '700' },
   subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },

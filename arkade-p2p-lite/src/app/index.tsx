@@ -12,7 +12,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { AppHeader } from '../components/AppHeader';
+import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { TestnetBanner } from '../components/TestnetBanner';
 import { useSession } from '../lib/session/SessionProvider';
 import { getExecutor } from '../lib/storage/db';
@@ -118,8 +118,8 @@ export default function OrderBookScreen() {
   );
 
   return (
-    <Screen>
-      <AppHeader active="book" />
+    <Screen header={<AppHeader active="book" />} footer={<BottomTabs active="book" />}>
+      
       <Title>Libro</Title>
       <Muted>
         Órdenes públicas de mutinynet. Entra en una para ver el escrow o tomarla.
