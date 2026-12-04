@@ -21,6 +21,7 @@ import {
   type TradeRow,
 } from '../lib/storage/repositories';
 import { chatTextFromStored } from '../lib/trade/chat';
+import { isTerminal } from '../lib/trade/state';
 import { shortId } from '../lib/trade/ids';
 import { errorMessage } from '../lib/errors';
 
@@ -45,7 +46,7 @@ const STATUS_LABELS: Record<TradeRow['status'], string> = {
 
 export default function MessagesScreen() {
   const router = useRouter();
-  const { status, hasWallet, wallet } = useSession();
+  const { status, hasWallet, wallet, syncError } = useSession();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [error, setError] = useState('');
 
@@ -53,38 +54,40 @@ export default function MessagesScreen() {
     if (!wallet) return;
     const db = await getExecutor();
     const trades = await listTrades(db);
-    const byId = new Map(trades.map(trade => [trade.id, trade]));
     const messages = await listRecentMessages(db);
 
-    const collected = new Map<string, Thread>();
+    // El inbox muestra todos los comercios abiertos, aunque todavía no tengan
+    // mensajes: así se puede iniciar la conversación desde cero.
+    const latest = new Map<string, { text: string; at: string }>();
+    const counts = new Map<string, number>();
     for (const message of messages) {
-      const trade = byId.get(message.tradeId);
-      if (!trade) continue;
-      const text = chatTextFromStored(message.content);
-      if (!text) continue;
-      const existing = collected.get(trade.id);
-      if (existing) {
-        existing.count += 1;
-        continue;
-      }
-      const counterparty =
-        wallet.nostr.pubkey === trade.satsSellerPubkey
-          ? trade.fiatBuyerPubkey
-          : trade.satsSellerPubkey;
-      collected.set(trade.id, {
+      counts.set(message.tradeId, (counts.get(message.tradeId) ?? 0) + 1);
+      const body = chatTextFromStored(message.content);
+      if (!body || latest.has(message.tradeId)) continue;
+      latest.set(message.tradeId, { text: body, at: message.createdAt });
+    }
+
+    const collected: Thread[] = [];
+    for (const trade of trades) {
+      const count = counts.get(trade.id) ?? 0;
+      if (isTerminal(trade.status) && count === 0) continue;
+      const last = latest.get(trade.id);
+      collected.push({
         trade,
-        counterparty,
-        lastText: text,
-        lastAt: message.createdAt,
-        count: 1,
+        counterparty:
+          wallet.nostr.pubkey === trade.satsSellerPubkey
+            ? trade.fiatBuyerPubkey
+            : trade.satsSellerPubkey,
+        lastText: last?.text ?? '',
+        lastAt: last?.at ?? trade.updatedAt,
+        count,
       });
     }
 
-    setThreads(
-      [...collected.values()].sort((a, b) =>
-        a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0
-      )
+    collected.sort((a, b) =>
+      a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0
     );
+    setThreads(collected);
   }, [wallet]);
 
   useFocusEffect(
@@ -119,14 +122,17 @@ export default function MessagesScreen() {
         ni nadie fuera de las dos partes puede leerlos.
       </Subtitle>
 
+      {syncError ? (
+        <ErrorText>Aviso de la contraparte: {syncError}</ErrorText>
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       {threads.length === 0 ? (
         <Card>
           <Text style={styles.empty}>Aún no hay conversaciones.</Text>
           <Muted>
-            Los mensajes aparecen aquí cuando tú o tu contraparte escriben dentro
-            de un comercio.
+            Aquí aparecen tus comercios abiertos. Entra en uno para acordar el
+            pago fiat con la contraparte.
           </Muted>
         </Card>
       ) : (
@@ -134,7 +140,7 @@ export default function MessagesScreen() {
           <Pressable
             key={thread.trade.id}
             style={styles.thread}
-            onPress={() => router.push(`/trade/${thread.trade.orderId}`)}
+            onPress={() => router.push(`/chat/${thread.trade.id}`)}
           >
             <View style={styles.row}>
               <Text style={styles.counterparty}>
@@ -149,11 +155,15 @@ export default function MessagesScreen() {
               {thread.trade.fiatAmount} {thread.trade.currency}
             </Text>
             <Text style={styles.preview} numberOfLines={2}>
-              {thread.lastText}
+              {thread.lastText || 'Sin mensajes. Toca para escribir.'}
             </Text>
             <Text style={styles.meta}>
-              {STATUS_LABELS[thread.trade.status]} · {thread.count}{' '}
-              {thread.count === 1 ? 'mensaje' : 'mensajes'}
+              {STATUS_LABELS[thread.trade.status]} ·{' '}
+              {thread.count === 0
+                ? 'nueva conversación'
+                : `${thread.count} ${
+                    thread.count === 1 ? 'mensaje' : 'mensajes'
+                  }`}
             </Text>
           </Pressable>
         ))

@@ -93,8 +93,11 @@ testnet banner; if it is missing, stop and fix the build.
 - Buyer fiat-paid notice and seller release through the `complete` path.
 - Timeout countdown with a conservative operator-clock margin, seller cancel
   after the timeout, and `refunded` notice. The clock stops on terminal states.
-- Private trade chat with a dedicated inbox, copy buttons for the escrow,
-  seller, and buyer addresses, order withdrawal, and pre-funding cancellation.
+- Private trade chat in its own CHAT inbox and conversation screen (never
+  inside Operaciones), copy buttons for the escrow, seller, and buyer addresses,
+  order withdrawal, and pre-funding cancellation.
+- The maker's trade screen refreshes from SQLite before a trade row exists, and
+  the taker re-sends the request while waiting, so a lost DM self-heals.
 - Idempotent application of trade messages, a persistent outbox with backoff,
   startup reconciliation of non-terminal trades, and a "Tus comercios" section
   rebuilt from SQLite.

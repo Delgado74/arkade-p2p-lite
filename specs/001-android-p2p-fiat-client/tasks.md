@@ -221,6 +221,19 @@ screen lock from Configuración.
 
 ---
 
+## Phase 12: Bugfixes - reliable take delivery and chat separation
+
+**Goal**: Guarantee that the maker sees a take without leaving the screen or
+restarting, recover from lost DMs, and keep chat out of Operaciones.
+
+- [x] T070 [BUG] Poll the trade screen from SQLite even before a trade row exists so the maker sees a take while the screen is open; show `syncError` when an incoming envelope fails. `src/app/trade/[id].tsx`, `src/lib/session/SessionProvider.tsx`.
+- [x] T071 [BUG] Re-send the taker's request every 15 s (max 8 attempts) while waiting for terms; the maker's handler is idempotent. `src/app/trade/[id].tsx`.
+- [x] T072 [BUG] Move the private conversation out of Operaciones into its own `/chat/[id]` screen; the CHAT inbox lists every open trade so a conversation can start with zero messages. `src/app/chat/[id].tsx`, `src/app/messages.tsx`, `src/app/trade/[id].tsx`.
+
+**Checkpoint**: A take reaches the maker with the app open, a lost DM self-heals, and messages live only under CHAT.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

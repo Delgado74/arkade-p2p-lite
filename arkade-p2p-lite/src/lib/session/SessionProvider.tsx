@@ -52,6 +52,8 @@ type SessionState = {
   address: string;
   settings: AppSettings;
   connectionError: string | null;
+  /** Último fallo al procesar un mensaje de la contraparte. */
+  syncError: string | null;
 };
 
 type SessionContextValue = SessionState & {
@@ -92,6 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     address: '',
     settings: EMPTY_SETTINGS,
     connectionError: null,
+    syncError: null,
   });
   const current = useRef(state);
   useEffect(() => {
@@ -140,6 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         address,
         settings,
         connectionError,
+        syncError: null,
       });
 
       if (arkade) {
@@ -283,6 +287,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       address: '',
       settings: prev.settings,
       connectionError: null,
+      syncError: null,
     });
   }, []);
 
@@ -316,7 +321,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           },
           rumor
         );
-      })().catch(() => undefined);
+        if (current.current.syncError) {
+          setState(prev => (prev.syncError ? { ...prev, syncError: null } : prev));
+        }
+      })().catch(caught => {
+        // Guarda el motivo para mostrarlo en la UI; nunca incluye secretos.
+        const message =
+          caught instanceof Error
+            ? caught.message
+            : 'No se pudo procesar un mensaje de la contraparte.';
+        setState(prev => ({ ...prev, syncError: message }));
+      });
     });
     return () => subscription.close();
   }, [state.status, state.nostr, state.arkade]);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import {
@@ -23,7 +23,6 @@ import {
   getAgreement,
   getOrder,
   getTradeByOrder,
-  listMessages,
   type StoredAgreement,
   type TradeRow,
 } from '../../lib/storage/repositories';
@@ -35,7 +34,6 @@ import { releaseEscrow } from '../../lib/escrow/release';
 import { cancelEscrow } from '../../lib/escrow/cancel';
 import { cancelOrder, cancelUnfundedTrade } from '../../lib/trade/abort';
 import { timeoutView } from '../../lib/escrow/locktime';
-import { chatTextFromStored, sendChatMessage } from '../../lib/trade/chat';
 import { shortId } from '../../lib/trade/ids';
 import type { Order } from '../../lib/validation/schemas';
 import { errorMessage } from '../../lib/errors';
@@ -51,13 +49,6 @@ const STATUS_LABELS: Record<TradeRow['status'], string> = {
   cancelled: 'Cancelado',
 };
 
-type ChatView = {
-  id: string;
-  authorPubkey: string;
-  text: string;
-  createdAt: string;
-};
-
 export default function TradeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -69,15 +60,14 @@ export default function TradeScreen() {
     arkade,
     address,
     settings,
+    syncError,
   } = useSession();
   const [order, setOrder] = useState<Order | null>(null);
   const [trade, setTrade] = useState<TradeRow | null>(null);
   const [agreement, setAgreement] = useState<StoredAgreement | null>(null);
-  const [messages, setMessages] = useState<ChatView[]>([]);
   // Se deja vacío a propósito: cada parte pega la dirección de la billetera
   // donde quiere recibir los sats, sea la de esta app u otra externa.
   const [payoutAddress, setPayoutAddress] = useState('');
-  const [chatText, setChatText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -85,6 +75,25 @@ export default function TradeScreen() {
   const tradeId = trade?.id;
   const tradeStatus = trade?.status;
   const terminal = tradeStatus ? isTerminal(tradeStatus) : false;
+  // El taker (quien no publicó la orden) espera los términos del maker.
+  const waitingForTerms =
+    tradeStatus === 'taken' &&
+    !agreement &&
+    Boolean(order) &&
+    order?.makerPubkey !== wallet?.nostr.pubkey;
+
+  const orderRef = useRef<Order | null>(null);
+  const tradeRef = useRef<TradeRow | null>(null);
+  const takeRetries = useRef(0);
+  const retryTradeId = useRef<string | null>(null);
+  useEffect(() => {
+    orderRef.current = order;
+    tradeRef.current = trade;
+    if (retryTradeId.current !== (trade?.id ?? null)) {
+      retryTradeId.current = trade?.id ?? null;
+      takeRetries.current = 0;
+    }
+  }, [order, trade]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -96,25 +105,8 @@ export default function TradeScreen() {
     setTrade(currentTrade);
     if (currentTrade) {
       setAgreement(await getAgreement(db, currentTrade.id));
-      const stored = await listMessages(db, currentTrade.id);
-      setMessages(
-        stored.flatMap(item => {
-          const text = chatTextFromStored(item.content);
-          return text
-            ? [
-                {
-                  id: item.eventId,
-                  authorPubkey: item.authorPubkey,
-                  text,
-                  createdAt: item.createdAt,
-                },
-              ]
-            : [];
-        })
-      );
     } else {
       setAgreement(null);
-      setMessages([]);
     }
   }, [id]);
 
@@ -131,15 +123,16 @@ export default function TradeScreen() {
     return () => clearInterval(tick);
   }, [terminal]);
 
-  // Mientras el comercio no sea terminal, los DM y el índice pueden cambiar el
-  // estado por detrás; se refresca desde SQLite sin volver a suscribirse.
+  // Mientras la pantalla esté abierta, los DM y el índice pueden cambiar el
+  // estado por detrás. Se refresca siempre, incluso antes de que exista la fila
+  // del comercio: el maker no tiene trade hasta que llega el `take`.
   useEffect(() => {
-    if (sessionStatus !== 'unlocked' || !tradeId || terminal) return;
+    if (sessionStatus !== 'unlocked' || terminal) return;
     const timer = setInterval(() => {
       load().catch(() => undefined);
     }, 2500);
     return () => clearInterval(timer);
-  }, [sessionStatus, tradeId, terminal, load]);
+  }, [sessionStatus, terminal, load]);
 
   const buildContext = useCallback(async (): Promise<TradeContext | null> => {
     if (!wallet || !nostr || !arkade) {
@@ -207,6 +200,39 @@ export default function TradeScreen() {
     load,
   ]);
 
+  // El taker reenvía su solicitud mientras espera los términos. Si un DM se
+  // perdió o el maker estaba desconectado, el reintento vuelve a arrancar el
+  // flujo sin que el usuario tenga que hacer nada. El procesamiento en el
+  // maker es idempotente, así que los duplicados no mueven fondos.
+  useEffect(() => {
+    if (sessionStatus !== 'unlocked' || !waitingForTerms) return;
+    if (takeRetries.current >= 8) return;
+    let cancelled = false;
+    const resend = async () => {
+      const currentOrder = orderRef.current;
+      const currentTrade = tradeRef.current;
+      if (!currentOrder || !currentTrade || takeRetries.current >= 8) return;
+      try {
+        const ctx = await buildContext();
+        if (!ctx) return;
+        takeRetries.current += 1;
+        await startTake(
+          ctx,
+          currentOrder,
+          currentTrade.buyerPayoutAddress ?? ctx.address
+        );
+        if (!cancelled) await load();
+      } catch {
+        // El botón manual "Reenviar solicitud" muestra el motivo.
+      }
+    };
+    const timer = setInterval(() => void resend(), 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [sessionStatus, waitingForTerms, buildContext, load]);
+
   const runAction = async (action: (ctx: TradeContext) => Promise<unknown>) => {
     setError('');
     setBusy(true);
@@ -241,14 +267,6 @@ export default function TradeScreen() {
     runAction(async ctx => {
       if (!trade) return;
       await checkFunding(ctx, trade.id);
-    });
-
-  const onSendChat = () =>
-    runAction(async ctx => {
-      if (!trade) return;
-      if (!chatText.trim()) throw new Error('Escribe un mensaje.');
-      await sendChatMessage(ctx, trade.id, chatText);
-      setChatText('');
     });
 
   const onFiatSent = () =>
@@ -353,6 +371,10 @@ export default function TradeScreen() {
       </Subtitle>
       <TestnetBanner />
 
+      {syncError ? (
+        <ErrorText>Aviso de la contraparte: {syncError}</ErrorText>
+      ) : null}
+
       <Card>
         <Row>
           <Text style={styles.side}>
@@ -390,6 +412,11 @@ export default function TradeScreen() {
                 value={agreement.agreement.buyerPayoutAddress}
               />
             </>
+          ) : waitingForTerms ? (
+            <Muted>
+              Esperando que la contraparte envíe los términos del escrow. La
+              solicitud se reenvía sola si el mensaje se pierde.
+            </Muted>
           ) : (
             <Muted>Derivando el acuerdo…</Muted>
           )}
@@ -539,51 +566,6 @@ export default function TradeScreen() {
         />
       ) : null}
 
-      {trade ? (
-        <Card>
-          <Label>Mensajes privados</Label>
-          <Muted>
-            Cifrados de extremo a extremo con NIP-17. Úsalos para acordar el pago
-            fiat (tarjeta, teléfono, cuenta). Nunca envíes tu frase semilla.
-          </Muted>
-          {messages.length === 0 ? (
-            <Muted>Aún no hay mensajes en este comercio.</Muted>
-          ) : (
-            messages.map(message => {
-              const own = message.authorPubkey === wallet.nostr.pubkey;
-              return (
-                <View
-                  key={message.id}
-                  style={own ? styles.bubbleOwn : styles.bubble}
-                >
-                  <Text style={styles.bubbleAuthor}>
-                    {own ? 'Tú' : 'Contraparte'} ·{' '}
-                    {new Date(message.createdAt).toLocaleTimeString()}
-                  </Text>
-                  <Text style={styles.bubbleText} selectable>
-                    {message.text}
-                  </Text>
-                </View>
-              );
-            })
-          )}
-          <Field
-            value={chatText}
-            onChangeText={setChatText}
-            placeholder="Escribe un mensaje…"
-            multiline
-            maxLength={1000}
-            style={styles.chatInput}
-          />
-          <Button
-            label={busy ? 'Enviando…' : 'Enviar mensaje'}
-            variant="secondary"
-            onPress={onSendChat}
-            disabled={busy || chatText.trim().length === 0}
-          />
-        </Card>
-      ) : null}
-
       <Card>
         <Text style={styles.warnTitle}>Sin árbitro</Text>
         <Muted>
@@ -612,23 +594,4 @@ const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 14 },
   mono: { color: colors.text, fontSize: 11, lineHeight: 16 },
   warnTitle: { color: colors.danger, fontSize: 15, fontWeight: '700' },
-  bubble: {
-    backgroundColor: colors.cardAlt,
-    borderRadius: 10,
-    padding: 10,
-    gap: 4,
-    alignSelf: 'flex-start',
-    maxWidth: '90%',
-  },
-  bubbleOwn: {
-    backgroundColor: '#2B2308',
-    borderRadius: 10,
-    padding: 10,
-    gap: 4,
-    alignSelf: 'flex-end',
-    maxWidth: '90%',
-  },
-  bubbleAuthor: { color: colors.muted, fontSize: 10 },
-  bubbleText: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  chatInput: { minHeight: 72, textAlignVertical: 'top' },
 });
