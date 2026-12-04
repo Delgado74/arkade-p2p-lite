@@ -243,6 +243,15 @@ restarting, recover from lost DMs, and keep chat out of Operaciones.
 
 ---
 
+## Phase 14: Form keyboard handling and order-book filters
+
+- [x] T075 [UI] Use keyboard-avoiding behavior on Android (`height`), keep extra scroll padding under forms, and pin the chat composer above the bottom bar so the growing conversation never hides the input. `src/components/ui.tsx`, `src/app/chat/[id].tsx`.
+- [x] T076 [UI] Simplify the book to VENDEN / COMPRAN with VENDEN as the default, drop the currency filter, and replace "Publicar orden" with a circular + that asks whether to create a sell or buy offer. `src/app/index.tsx`, `src/app/order/new.tsx`.
+
+**Checkpoint**: Passphrase confirmation and chat stay visible above the keyboard, and the book defaults to sell orders with a single + action.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

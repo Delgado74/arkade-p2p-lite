@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Button,
   Card,
@@ -131,9 +131,43 @@ export default function ChatScreen() {
       : trade.satsSellerPubkey
     : '';
 
+  const composer = trade ? (
+    <View style={styles.composer}>
+      <View style={styles.composerRow}>
+        <Field
+          value={text}
+          onChangeText={setText}
+          placeholder="Escribe un mensaje…"
+          multiline
+          maxLength={1000}
+          style={styles.chatInput}
+        />
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void onSend()}
+          disabled={busy || text.trim().length === 0}
+          style={[
+            styles.sendButton,
+            (busy || text.trim().length === 0) && styles.sendButtonDisabled,
+          ]}
+        >
+          <Text style={styles.sendLabel}>{busy ? '…' : 'Enviar'}</Text>
+        </Pressable>
+      </View>
+    </View>
+  ) : null;
+
   return (
-    <Screen header={<AppHeader active="chat" />} footer={<BottomTabs active="chat" />}>
-      
+    <Screen
+      scrollToEnd
+      header={<AppHeader active="chat" />}
+      footer={
+        <View>
+          {composer}
+          <BottomTabs active="chat" />
+        </View>
+      }
+    >
       <Title>Chat</Title>
       <Subtitle>
         Mensajes cifrados con NIP-17. Úsalos para acordar el pago fiat (tarjeta,
@@ -184,19 +218,6 @@ export default function ChatScreen() {
                 );
               })
             )}
-            <Field
-              value={text}
-              onChangeText={setText}
-              placeholder="Escribe un mensaje…"
-              multiline
-              maxLength={1000}
-              style={styles.chatInput}
-            />
-            <Button
-              label={busy ? 'Enviando…' : 'Enviar mensaje'}
-              onPress={() => void onSend()}
-              disabled={busy || text.trim().length === 0}
-            />
           </Card>
         </>
       ) : (
@@ -237,5 +258,28 @@ const styles = StyleSheet.create({
   },
   bubbleAuthor: { color: colors.muted, fontSize: 10 },
   bubbleText: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  chatInput: { minHeight: 72, textAlignVertical: 'top' },
+  chatInput: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 110,
+    paddingVertical: 10,
+    textAlignVertical: 'top',
+  },
+  composer: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.background,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  sendButton: {
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  sendButtonDisabled: { opacity: 0.5 },
+  sendLabel: { color: colors.accentText, fontWeight: '700', fontSize: 14 },
 });

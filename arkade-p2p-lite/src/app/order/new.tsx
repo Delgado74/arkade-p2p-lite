@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   Button,
@@ -36,8 +36,9 @@ const CURRENCIES = [
 
 export default function NewOrderScreen() {
   const router = useRouter();
+  const { side: sideParam } = useLocalSearchParams<{ side?: string }>();
   const { status, hasWallet, nostr, settings } = useSession();
-  const [side, setSide] = useState<Side>('sell');
+  const [side, setSide] = useState<Side>(sideParam === 'buy' ? 'buy' : 'sell');
   const [sats, setSats] = useState('10000');
   const [fiatAmount, setFiatAmount] = useState('10.00');
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency);

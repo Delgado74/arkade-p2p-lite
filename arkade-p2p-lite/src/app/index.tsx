@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Button,
   Card,
@@ -18,31 +18,19 @@ import { useSession } from '../lib/session/SessionProvider';
 import { getExecutor } from '../lib/storage/db';
 import { listOrders } from '../lib/storage/repositories';
 import { ingestOrderEvents } from '../lib/trade/orders';
-import type { Currency, Order, Side } from '../lib/validation/schemas';
+import type { Order, Side } from '../lib/validation/schemas';
 import { errorMessage } from '../lib/errors';
 
-type SideFilter = 'all' | Side;
-type CurrencyFilter = 'all' | Currency;
-
 const SIDES = [
-  { value: 'all' as const, label: 'Todas' },
-  { value: 'sell' as const, label: 'Venden' },
-  { value: 'buy' as const, label: 'Compran' },
-];
-
-const CURRENCIES = [
-  { value: 'all' as const, label: 'Todas' },
-  { value: 'CUP' as const, label: 'CUP' },
-  { value: 'USD' as const, label: 'USD' },
-  { value: 'EUR' as const, label: 'EUR' },
+  { value: 'sell' as const, label: 'VENDEN' },
+  { value: 'buy' as const, label: 'COMPRAN' },
 ];
 
 export default function OrderBookScreen() {
   const router = useRouter();
   const { status, hasWallet, wallet, nostr, connectionError } = useSession();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [sideFilter, setSideFilter] = useState<SideFilter>('all');
-  const [currencyFilter, setCurrencyFilter] = useState<CurrencyFilter>('all');
+  const [sideFilter, setSideFilter] = useState<Side>('sell');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const events = useRef(new Map<string, unknown>());
@@ -51,12 +39,11 @@ export default function OrderBookScreen() {
     const db = await getExecutor();
     const stored = await listOrders(db, {
       status: 'pending',
-      currency: currencyFilter === 'all' ? undefined : currencyFilter,
       limit: 200,
     });
     const now = Math.floor(Date.now() / 1000);
     setOrders(stored.filter(order => order.expiresAt > now));
-  }, [currencyFilter]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -113,14 +100,34 @@ export default function OrderBookScreen() {
     return <Redirect href={hasWallet ? '/unlock' : '/welcome'} />;
   }
 
-  const visible = orders.filter(
-    order => sideFilter === 'all' || order.side === sideFilter
-  );
+  const visible = orders.filter(order => order.side === sideFilter);
+
+  const onNewOrder = () =>
+    Alert.alert('Nueva orden', '¿Qué quieres ofrecer?', [
+      {
+        text: 'Vender sats',
+        onPress: () => router.push('/order/new?side=sell'),
+      },
+      {
+        text: 'Comprar sats',
+        onPress: () => router.push('/order/new?side=buy'),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
 
   return (
     <Screen header={<AppHeader active="book" />} footer={<BottomTabs active="book" />}>
-      
-      <Title>Libro</Title>
+      <View style={styles.titleRow}>
+        <Title>Libro</Title>
+        <Pressable
+          onPress={onNewOrder}
+          style={styles.fab}
+          accessibilityLabel="Nueva orden"
+          accessibilityRole="button"
+        >
+          <Text style={styles.fabText}>+</Text>
+        </Pressable>
+      </View>
       <Muted>
         Órdenes públicas de mutinynet. Entra en una para ver el escrow o tomarla.
       </Muted>
@@ -136,23 +143,16 @@ export default function OrderBookScreen() {
         </ErrorText>
       ) : null}
 
-      <Button
-        label="Publicar orden"
-        onPress={() => router.push('/order/new')}
-      />
-
       <Choice options={SIDES} value={sideFilter} onChange={setSideFilter} />
-      <Choice
-        options={CURRENCIES}
-        value={currencyFilter}
-        onChange={setCurrencyFilter}
-      />
 
       {visible.length === 0 ? (
         <Card>
-          <Text style={styles.empty}>No hay órdenes pendientes.</Text>
+          <Text style={styles.empty}>
+            No hay órdenes de {sideFilter === 'sell' ? 'venta' : 'compra'}.
+          </Text>
           <Muted>
-            Publica la primera o espera a que llegue un evento de los relays.
+            Toca + para publicar una, o espera a que llegue un evento de los
+            relays.
           </Muted>
         </Card>
       ) : (
@@ -194,6 +194,26 @@ export default function OrderBookScreen() {
 }
 
 const styles = StyleSheet.create({
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  fab: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fabText: {
+    color: colors.accentText,
+    fontSize: 28,
+    lineHeight: 30,
+    fontWeight: '700',
+    marginTop: -2,
+  },
   empty: { color: colors.text, fontSize: 14 },
   order: {
     backgroundColor: colors.card,

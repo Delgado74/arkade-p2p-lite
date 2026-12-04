@@ -2,7 +2,7 @@
  * Componentes visuales mínimos. No usan WebView ni HTML: solo primitivas de
  * React Native, para que ningún secreto toque un motor de navegador.
  */
-import type { ReactNode } from 'react';
+import { useRef, type ElementRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -35,6 +35,7 @@ export function Screen({
   scroll = true,
   header,
   footer,
+  scrollToEnd = false,
 }: {
   children: ReactNode;
   scroll?: boolean;
@@ -42,20 +43,29 @@ export function Screen({
   header?: ReactNode;
   /** Barra fija al pie, fuera del ScrollView (menú inferior). */
   footer?: ReactNode;
+  /** Mantiene el scroll al final (útil para chats). */
+  scrollToEnd?: boolean;
 }) {
+  const scrollRef = useRef<ElementRef<typeof ScrollView>>(null);
   const content = <View style={styles.inner}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
       >
         {header ? <View style={styles.header}>{header}</View> : null}
         {scroll ? (
           <ScrollView
+            ref={scrollRef}
             style={styles.flex}
-            contentContainerStyle={styles.scroll}
+            contentContainerStyle={scrollToEnd ? styles.scrollChat : styles.scroll}
+            onContentSizeChange={() => {
+              if (scrollToEnd) {
+                scrollRef.current?.scrollToEnd({ animated: true });
+              }
+            }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             automaticallyAdjustKeyboardInsets
@@ -199,7 +209,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 },
-  scroll: { padding: 20, paddingBottom: 24, flexGrow: 1 },
+  scroll: { padding: 20, paddingBottom: 120, flexGrow: 1 },
+  scrollChat: { padding: 20, paddingBottom: 12, flexGrow: 1 },
   inner: { flex: 1, gap: 14 },
   title: { color: colors.text, fontSize: 26, fontWeight: '700' },
   subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },
