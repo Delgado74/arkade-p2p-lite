@@ -77,19 +77,24 @@ testnet banner; if it is missing, stop and fix the build.
 
 ### Implemented in this build
 
-- Wallet creation, import, encrypted vault, biometric unlock, and auto-lock.
+- Wallet creation, import, encrypted vault, biometric unlock, and an optional
+  screen lock (off by default for testing, 10-minute auto-lock when enabled).
 - Versioned SQLite schema and repositories.
 - Order publication (NIP-69), relay subscription, validation, and the local
-  order book.
+  order book, with LIBRO / OPERACIONES / CHAT tabs and a side menu for Cuenta,
+  Configuración, and Acerca de.
 - Escrow agreement canonicalization, compiled program loading, derivation of
   payout scripts, and address/hash comparison guards.
 - NIP-17 DM transport for trade messages (`take`, `terms`, `funded`,
   `fiat_sent`, `released`).
 - Take flow with terms exchange and order `in-progress` publication.
-- Seller funding with exact-amount verification against the operator index.
+- External funding by the seller with exact-amount verification against the
+  operator index; either party can confirm it.
 - Buyer fiat-paid notice and seller release through the `complete` path.
 - Timeout countdown with a conservative operator-clock margin, seller cancel
-  after the timeout, and `refunded` notice.
+  after the timeout, and `refunded` notice. The clock stops on terminal states.
+- Private trade chat with a dedicated inbox, copy buttons for the escrow,
+  seller, and buyer addresses, order withdrawal, and pre-funding cancellation.
 - Idempotent application of trade messages, a persistent outbox with backoff,
   startup reconciliation of non-terminal trades, and a "Tus comercios" section
   rebuilt from SQLite.

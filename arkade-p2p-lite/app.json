@@ -2,14 +2,14 @@
   "expo": {
     "name": "Arkade P2P Lite",
     "slug": "arkade-p2p-lite",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "orientation": "portrait",
     "scheme": "arkadep2plite",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "android": {
       "package": "com.arkadep2p.lite",
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-router",

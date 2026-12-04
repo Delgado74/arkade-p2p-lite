@@ -14,10 +14,8 @@ import {
   Title,
   colors,
 } from '../components/ui';
-import { TestnetBanner } from '../components/TestnetBanner';
+import { AppHeader } from '../components/AppHeader';
 import { useSession } from '../lib/session/SessionProvider';
-import { NETWORK } from '../constants/network';
-import { escrowProgramHash } from '../lib/escrow/provider';
 import { errorMessage } from '../lib/errors';
 import { type Currency } from '../lib/validation/schemas';
 
@@ -27,6 +25,11 @@ const CURRENCIES = [
   { value: 'EUR' as const, label: 'EUR' },
 ];
 
+const LOCK_OPTIONS = [
+  { value: 'on' as const, label: 'Activado' },
+  { value: 'off' as const, label: 'Desactivado' },
+];
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { status, hasWallet, settings, updateSettings, lock } = useSession();
@@ -34,11 +37,19 @@ export default function SettingsScreen() {
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency);
   const [timeout, setTimeoutValue] = useState(String(settings.tradeTimeoutSeconds));
   const [expiry, setExpiry] = useState(String(settings.orderExpiryMinutes));
-  const [autoLock, setAutoLock] = useState(String(settings.autoLockSeconds));
+  const [lockMode, setLockMode] = useState<'on' | 'off'>(
+    settings.requireUnlock ? 'on' : 'off'
+  );
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  if (status === 'loading') return <Screen><Text style={styles.text}>Cargando…</Text></Screen>;
+  if (status === 'loading') {
+    return (
+      <Screen>
+        <Text style={styles.text}>Cargando…</Text>
+      </Screen>
+    );
+  }
   if (status === 'locked') {
     return <Redirect href={hasWallet ? '/unlock' : '/welcome'} />;
   }
@@ -48,11 +59,15 @@ export default function SettingsScreen() {
     setMessage('');
     try {
       await updateSettings({
-        relays: relays.split(/[\n,]+/).map(item => item.trim()).filter(Boolean),
+        relays: relays
+          .split(/[\n,]+/)
+          .map(item => item.trim())
+          .filter(Boolean),
         defaultCurrency: currency,
         tradeTimeoutSeconds: Number(timeout),
         orderExpiryMinutes: Number(expiry),
-        autoLockSeconds: Number(autoLock),
+        requireUnlock: lockMode === 'on',
+        autoLockSeconds: 10 * 60,
       });
       setMessage('Ajustes guardados.');
     } catch (caught) {
@@ -62,22 +77,25 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <Title>Ajustes</Title>
+      <AppHeader active="settings" />
+      <Title>Configuración</Title>
       <Subtitle>
         Solo mutinynet. Los endpoints y el programa de escrow están fijados por
         esta compilación.
       </Subtitle>
-      <TestnetBanner />
 
       <Card>
-        <Label>Red</Label>
-        <Text style={styles.text}>{NETWORK.name}</Text>
-        <Label>Operador</Label>
-        <Text style={styles.text}>{NETWORK.operatorUrl}</Text>
-        <Label>Emulador</Label>
-        <Text style={styles.text}>{NETWORK.emulatorUrl}</Text>
-        <Label>Programa de escrow (hash)</Label>
-        <Text style={styles.hash}>{escrowProgramHash()}</Text>
+        <Label>Bloqueo de pantalla</Label>
+        <Choice options={LOCK_OPTIONS} value={lockMode} onChange={setLockMode} />
+        <Muted>
+          Activado: se pide la passphrase al abrir y, si dejas la app más de 10
+          minutos en segundo plano, se bloquea. Desactivado: la app abre directo
+          para probar; la frase queda en el almacén seguro del sistema.
+        </Muted>
+        <Muted>
+          Con el bloqueo desactivado cualquiera con el teléfono desbloqueado
+          puede firmar. Úsalo solo en mutinynet.
+        </Muted>
       </Card>
 
       <Card>
@@ -91,11 +109,17 @@ export default function SettingsScreen() {
         <Label>Moneda por defecto</Label>
         <Choice options={CURRENCIES} value={currency} onChange={setCurrency} />
         <Label>Timeout del escrow (segundos)</Label>
-        <Field value={timeout} onChangeText={setTimeoutValue} keyboardType="number-pad" />
+        <Field
+          value={timeout}
+          onChangeText={setTimeoutValue}
+          keyboardType="number-pad"
+        />
         <Label>Expiración de orden (minutos)</Label>
-        <Field value={expiry} onChangeText={setExpiry} keyboardType="number-pad" />
-        <Label>Bloqueo automático (segundos)</Label>
-        <Field value={autoLock} onChangeText={setAutoLock} keyboardType="number-pad" />
+        <Field
+          value={expiry}
+          onChangeText={setExpiry}
+          keyboardType="number-pad"
+        />
         <Muted>
           El timeout se fija al crear cada comercio; cambiarlo aquí no altera
           acuerdos ya existentes.
@@ -105,10 +129,9 @@ export default function SettingsScreen() {
       <ErrorText>{error}</ErrorText>
       {message ? <Text style={styles.ok}>{message}</Text> : null}
       <Button label="Guardar ajustes" onPress={onSave} />
-      <Button label="Volver" variant="secondary" onPress={() => router.back()} />
       <Button
-        label="Bloquear billetera"
-        variant="danger"
+        label="Bloquear ahora"
+        variant="secondary"
         onPress={() => {
           lock();
           router.replace('/unlock');
@@ -120,7 +143,6 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 14 },
-  hash: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   multiline: { minHeight: 88, textAlignVertical: 'top' },
   ok: { color: colors.success, fontSize: 13 },
 });

@@ -12,6 +12,7 @@ import {
   Title,
   colors,
 } from '../components/ui';
+import { AppHeader } from '../components/AppHeader';
 import { useSession } from '../lib/session/SessionProvider';
 import { getExecutor } from '../lib/storage/db';
 import {
@@ -111,7 +112,8 @@ export default function MessagesScreen() {
 
   return (
     <Screen>
-      <Title>Mensajes</Title>
+      <AppHeader active="chat" />
+      <Title>Chat</Title>
       <Subtitle>
         Chats privados de tus comercios. Van cifrados con NIP-17: ni los relays
         ni nadie fuera de las dos partes puede leerlos.
@@ -160,7 +162,7 @@ export default function MessagesScreen() {
       <Button
         label="Volver al libro"
         variant="secondary"
-        onPress={() => router.back()}
+        onPress={() => router.replace('/')}
       />
     </Screen>
   );

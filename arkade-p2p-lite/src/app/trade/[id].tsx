@@ -16,6 +16,7 @@ import {
   colors,
 } from '../../components/ui';
 import { TestnetBanner } from '../../components/TestnetBanner';
+import { CopyRow } from '../../components/CopyRow';
 import { useSession } from '../../lib/session/SessionProvider';
 import { getExecutor } from '../../lib/storage/db';
 import {
@@ -34,7 +35,6 @@ import { releaseEscrow } from '../../lib/escrow/release';
 import { cancelEscrow } from '../../lib/escrow/cancel';
 import { cancelOrder, cancelUnfundedTrade } from '../../lib/trade/abort';
 import { timeoutView } from '../../lib/escrow/locktime';
-import { escrowProgramHash } from '../../lib/escrow/provider';
 import { chatTextFromStored, sendChatMessage } from '../../lib/trade/chat';
 import { shortId } from '../../lib/trade/ids';
 import type { Order } from '../../lib/validation/schemas';
@@ -228,6 +228,15 @@ export default function TradeScreen() {
       await startTake(ctx, order, payoutAddress);
     });
 
+  const onExplainFunding = () => {
+    if (!agreement) return;
+    Alert.alert(
+      'Fondear escrow',
+      `Envía exactamente ${agreement.agreement.sats.toLocaleString()} sats desde tu billetera externa a la dirección del escrow, que está arriba. Esta app no mueve tus sats: solo comprueba el índice.\n\nCuando el envío aparezca, pulsa COMPROBAR FONDEO.`,
+      [{ text: 'Entendido' }]
+    );
+  };
+
   const onCheckFunding = () =>
     runAction(async ctx => {
       if (!trade) return;
@@ -364,79 +373,22 @@ export default function TradeScreen() {
 
       {trade ? (
         <Card>
-          <Label>Estado del comercio</Label>
-          <Text style={styles.status}>{STATUS_LABELS[trade.status]}</Text>
+          <Row>
+            <Text style={styles.side}>Estado</Text>
+            <View style={styles.grow} />
+            <Text style={styles.status}>{STATUS_LABELS[trade.status]}</Text>
+          </Row>
           {agreement ? (
             <>
-              <Label>Dirección del escrow</Label>
-              <Text style={styles.mono} selectable>
-                {agreement.address}
-              </Text>
-              <Label>Hash de parámetros</Label>
-              <Text style={styles.mono} selectable>
-                {agreement.parametersHash}
-              </Text>
-              <Label>Hash del programa</Label>
-              <Text style={styles.mono} selectable>
-                {agreement.agreement.programHash || escrowProgramHash()}
-              </Text>
-              <Label>Timeout</Label>
-              <Text style={styles.text}>
-                {new Date(agreement.agreement.timeoutAt * 1000).toLocaleString()}
-              </Text>
-              <Muted>
-                {terminal
-                  ? 'Comercio finalizado: el timeout ya no corre.'
-                  : timeout?.label}
-              </Muted>
-              <Label>Reembolso al vendedor</Label>
-              <Text style={styles.mono} selectable>
-                {agreement.agreement.sellerPayoutAddress}
-              </Text>
-              <Label>Cobro del comprador</Label>
-              <Text style={styles.mono} selectable>
-                {agreement.agreement.buyerPayoutAddress}
-              </Text>
-              {trade.status === 'escrow_derived' ? (
-                <Muted>
-                  {isSeller
-                    ? `Envía exactamente ${agreement.agreement.sats.toLocaleString()} sats a la dirección del escrow desde tu billetera externa. Esta app no fondea por ti; solo comprueba el índice.`
-                    : 'El vendedor de sats debe enviar los sats desde su billetera externa. La app comprobará el índice automáticamente.'}
-                </Muted>
-              ) : trade.status === 'funded' ? (
-                <Muted>
-                  El escrow está fondeado y verificado. El comprador de fiat paga
-                  fuera de la app y luego avisa aquí.
-                </Muted>
-              ) : trade.status === 'fiat_sent' ? (
-                <Muted>
-                  El comprador dice que pagó. El vendedor debe comprobarlo antes
-                  de liberar; el aviso no prueba el pago.
-                </Muted>
-              ) : trade.status === 'released' ? (
-                <Muted>El escrow se liberó al comprador.</Muted>
-              ) : (
-                <Muted>
-                  Esperando que la otra parte procese los términos. Mantén la app
-                  abierta y desbloqueada.
-                </Muted>
-              )}
-              {trade.fundingTxid ? (
-                <>
-                  <Label>Txid de fondeo</Label>
-                  <Text style={styles.mono} selectable>
-                    {trade.fundingTxid}
-                  </Text>
-                </>
-              ) : null}
-              {trade.releaseTxid ? (
-                <>
-                  <Label>Txid de liberación</Label>
-                  <Text style={styles.mono} selectable>
-                    {trade.releaseTxid}
-                  </Text>
-                </>
-              ) : null}
+              <CopyRow label="Escrow (fondea aquí)" value={agreement.address} />
+              <CopyRow
+                label="Vendedor (reembolso)"
+                value={agreement.agreement.sellerPayoutAddress}
+              />
+              <CopyRow
+                label="Comprador (cobro)"
+                value={agreement.agreement.buyerPayoutAddress}
+              />
             </>
           ) : (
             <Muted>Derivando el acuerdo…</Muted>
@@ -468,8 +420,9 @@ export default function TradeScreen() {
             placeholder="tark1…"
           />
           <Muted>
-            Puede ser una billetera externa. No se publica en Nostr; viaja cifrada
-            en los términos.
+            Pega la dirección de la billetera donde quieres recibir los sats.
+            Puede ser externa. No se publica en Nostr; viaja cifrada en los
+            términos.
           </Muted>
           <Button
             label={
@@ -485,17 +438,46 @@ export default function TradeScreen() {
         </>
       ) : null}
 
-      {trade && agreement && trade.status === 'escrow_derived' ? (
-        <Button
-          label={busy ? 'Comprobando…' : 'Ya fondeé: comprobar escrow'}
-          onPress={onCheckFunding}
-          disabled={busy}
-        />
+      {trade && agreement && trade.status === 'escrow_derived' && isSeller ? (
+        <>
+          <Button
+            label="FONDEAR ESCROW"
+            onPress={onExplainFunding}
+            disabled={busy}
+          />
+          <Button
+            label={busy ? 'Comprobando…' : 'COMPROBAR FONDEO'}
+            variant="secondary"
+            onPress={onCheckFunding}
+            disabled={busy}
+          />
+          <Button
+            label="CANCELAR"
+            variant="danger"
+            onPress={onAbortTrade}
+            disabled={busy}
+          />
+        </>
+      ) : null}
+
+      {trade && agreement && trade.status === 'escrow_derived' && !isSeller ? (
+        <>
+          <Muted>
+            Esperando que el vendedor de sats fondee el escrow. La app lo detecta
+            automáticamente.
+          </Muted>
+          <Button
+            label="CANCELAR"
+            variant="danger"
+            onPress={onAbortTrade}
+            disabled={busy}
+          />
+        </>
       ) : null}
 
       {trade && agreement && !isSeller && trade.status === 'funded' ? (
         <Button
-          label={busy ? 'Avisando…' : 'He pagado el fiat'}
+          label={busy ? 'Avisando…' : 'FIAT ENVIADO'}
           onPress={onFiatSent}
           disabled={busy}
         />
@@ -505,35 +487,40 @@ export default function TradeScreen() {
       agreement &&
       isSeller &&
       (trade.status === 'funded' || trade.status === 'fiat_sent') ? (
-        <Button
-          label={busy ? 'Liberando…' : 'Liberar sats al comprador'}
-          onPress={onRelease}
-          disabled={busy}
-        />
-      ) : null}
-
-      {trade &&
-      agreement &&
-      isSeller &&
-      (trade.status === 'funded' || trade.status === 'fiat_sent') ? (
-        cancelReady ? (
+        <>
           <Button
-            label={busy ? 'Cancelando…' : 'Cancelar y recuperar sats'}
-            variant="secondary"
-            onPress={onRefundEscrow}
+            label={busy ? 'Liberando…' : 'LIBERAR SATS'}
+            onPress={onRelease}
             disabled={busy}
           />
-        ) : (
-          <Muted>
-            El cancel se habilita cuando el timeout sea aceptado por el
-            emulador, con un minuto de margen.
-          </Muted>
-        )
+          {cancelReady ? (
+            <Button
+              label={busy ? 'Cancelando…' : 'CANCELAR Y RECUPERAR'}
+              variant="danger"
+              onPress={onRefundEscrow}
+              disabled={busy}
+            />
+          ) : (
+            <Muted>
+              {terminal
+                ? 'Comercio finalizado: el timeout ya no corre.'
+                : timeout?.label ??
+                  'El reembolso se habilita cuando el emulador acepte el timeout.'}
+            </Muted>
+          )}
+        </>
+      ) : null}
+
+      {terminal ? (
+        <Muted>
+          Comercio terminado ({STATUS_LABELS[tradeStatus as TradeRow['status']]}).
+          Ya no cuenta el tiempo ni admite acciones.
+        </Muted>
       ) : null}
 
       {mine && !trade && order.status === 'pending' ? (
         <Button
-          label="Retirar oferta del libro"
+          label="RETIRAR OFERTA"
           variant="danger"
           onPress={onCancelOffer}
           disabled={busy}
@@ -543,11 +530,9 @@ export default function TradeScreen() {
       {trade &&
       !terminal &&
       !trade.fundingTxid &&
-      (tradeStatus === 'created' ||
-        tradeStatus === 'taken' ||
-        tradeStatus === 'escrow_derived') ? (
+      (tradeStatus === 'created' || tradeStatus === 'taken') ? (
         <Button
-          label="Cancelar comercio (sin fondear)"
+          label="CANCELAR"
           variant="danger"
           onPress={onAbortTrade}
           disabled={busy}
@@ -610,7 +595,11 @@ export default function TradeScreen() {
       </Card>
 
       <ErrorText>{error}</ErrorText>
-      <Button label="Volver al libro" variant="secondary" onPress={() => router.back()} />
+      <Button
+        label="Volver al libro"
+        variant="secondary"
+        onPress={() => router.replace('/')}
+      />
     </Screen>
   );
 }

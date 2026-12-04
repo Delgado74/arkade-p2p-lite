@@ -17,18 +17,24 @@ export type AppSettings = {
   defaultCurrency: Currency;
   tradeTimeoutSeconds: number;
   orderExpiryMinutes: number;
+  /**
+   * Bloqueo de pantalla: pide la passphrase al abrir y autobloquea al volver
+   * del segundo plano. En pruebas se puede desactivar desde Configuración.
+   */
+  requireUnlock: boolean;
   autoLockSeconds: number;
 };
 
 const SETTINGS_KEY = 'app.settings.v1';
 
-export const DEFAULT_AUTO_LOCK_SECONDS = 60;
+export const DEFAULT_AUTO_LOCK_SECONDS = 10 * 60;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   relays: [...DEFAULT_RELAYS],
   defaultCurrency: 'CUP',
   tradeTimeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
   orderExpiryMinutes: DEFAULT_ORDER_EXPIRY_MINUTES,
+  requireUnlock: false,
   autoLockSeconds: DEFAULT_AUTO_LOCK_SECONDS,
 };
 
@@ -67,12 +73,9 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
       7 * 24 * 60,
       'La expiración debe estar entre 5 minutos y 7 días.'
     ),
-    autoLockSeconds: clampInt(
-      merged.autoLockSeconds,
-      15,
-      60 * 60,
-      'El bloqueo automático debe estar entre 15 segundos y 1 hora.'
-    ),
+    requireUnlock: merged.requireUnlock === true,
+    // Fijo en 10 minutos: la UI ya no expone este valor.
+    autoLockSeconds: DEFAULT_AUTO_LOCK_SECONDS,
   };
 }
 

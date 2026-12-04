@@ -202,6 +202,25 @@ lists drop it.
 
 ---
 
+## Phase 11: User Story 7 - Mostro-style layout and optional screen lock (P7)
+
+**Goal**: Navigate the app like a messenger-style P2P client and make security
+friction optional while testing.
+
+**Independent Test**: Open the app without a passphrase, move between LIBRO,
+OPERACIONES, and CHAT, see the seed in Cuenta, copy an address, and toggle the
+screen lock from Configuración.
+
+- [x] T065 [US7] Make the screen lock optional (off by default), keep the mnemonic in the OS secure store for quick unlock, and fix auto-lock at 10 minutes. `src/lib/settings.ts`, `src/lib/storage/secureVault.ts`, `src/lib/session/SessionProvider.tsx`.
+- [x] T066 [US7] Split navigation into LIBRO / OPERACIONES / CHAT tabs plus a side menu with Cuenta, Configuración, and Acerca de. `src/components/AppHeader.tsx`, `src/app/index.tsx`, `src/app/operations.tsx`, `src/app/messages.tsx`, `src/app/account.tsx`, `src/app/settings.tsx`, `src/app/about.tsx`.
+- [x] T067 [US7] Move the wallet address and seed to Cuenta with COPIAR buttons; remove the address from the book. `src/app/account.tsx`, `src/components/CopyRow.tsx`.
+- [x] T068 [US7] Show only ESCROW / VENDEDOR / COMPRADOR addresses in the trade escrow card, with copy buttons, and role-specific actions: FONDEAR ESCROW and CANCELAR for the seller, FIAT ENVIADO and CANCELAR for the buyer. `src/app/trade/[id].tsx`, `src/app/operations.tsx`.
+- [x] T069 [US7] Add settings tests for the optional lock and the fixed 10-minute auto-lock. `arkade-p2p-lite/test/settings.test.ts`.
+
+**Checkpoint**: US7 reshapes the UI without changing protocol or escrow paths.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

@@ -8,23 +8,17 @@ import {
   ErrorText,
   Loading,
   Muted,
-  Row,
   Screen,
   Title,
   colors,
 } from '../components/ui';
+import { AppHeader } from '../components/AppHeader';
 import { TestnetBanner } from '../components/TestnetBanner';
 import { useSession } from '../lib/session/SessionProvider';
 import { getExecutor } from '../lib/storage/db';
-import {
-  listOrders,
-  listTrades,
-  type TradeRow,
-} from '../lib/storage/repositories';
+import { listOrders } from '../lib/storage/repositories';
 import { ingestOrderEvents } from '../lib/trade/orders';
 import type { Currency, Order, Side } from '../lib/validation/schemas';
-import { shortId } from '../lib/trade/ids';
-import { isTerminal } from '../lib/trade/state';
 import { errorMessage } from '../lib/errors';
 
 type SideFilter = 'all' | Side;
@@ -36,17 +30,6 @@ const SIDES = [
   { value: 'buy' as const, label: 'Compran' },
 ];
 
-const TRADE_STATUS_LABELS: Record<TradeRow['status'], string> = {
-  created: 'Invitación',
-  taken: 'Tomada',
-  escrow_derived: 'Escrow listo',
-  funded: 'Fondeado',
-  fiat_sent: 'Fiat enviado',
-  released: 'Liberado',
-  refunded: 'Reembolsado',
-  cancelled: 'Cancelado',
-};
-
 const CURRENCIES = [
   { value: 'all' as const, label: 'Todas' },
   { value: 'CUP' as const, label: 'CUP' },
@@ -56,17 +39,8 @@ const CURRENCIES = [
 
 export default function OrderBookScreen() {
   const router = useRouter();
-  const {
-    status,
-    hasWallet,
-    wallet,
-    nostr,
-    address,
-    connectionError,
-    lock,
-  } = useSession();
+  const { status, hasWallet, wallet, nostr, connectionError } = useSession();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [trades, setTrades] = useState<TradeRow[]>([]);
   const [sideFilter, setSideFilter] = useState<SideFilter>('all');
   const [currencyFilter, setCurrencyFilter] = useState<CurrencyFilter>('all');
   const [error, setError] = useState('');
@@ -82,11 +56,6 @@ export default function OrderBookScreen() {
     });
     const now = Math.floor(Date.now() / 1000);
     setOrders(stored.filter(order => order.expiresAt > now));
-    // Solo los comercios vivos: los terminales desaparecen del libro.
-    const active = (await listTrades(db)).filter(
-      trade => !isTerminal(trade.status)
-    );
-    setTrades(active.slice(0, 10));
   }, [currencyFilter]);
 
   useFocusEffect(
@@ -150,26 +119,13 @@ export default function OrderBookScreen() {
 
   return (
     <Screen>
-      <Row>
-        <View style={styles.grow}>
-          <Title>Órdenes</Title>
-          <Muted>
-            {wallet ? `Nostr ${shortId(wallet.nostr.pubkey, 12)}` : ''}
-          </Muted>
-        </View>
-        <Button label="Ajustes" variant="secondary" onPress={() => router.push('/settings')} />
-      </Row>
+      <AppHeader active="book" />
+      <Title>Libro</Title>
+      <Muted>
+        Órdenes públicas de mutinynet. Entra en una para ver el escrow o tomarla.
+      </Muted>
 
       <TestnetBanner />
-
-      {address ? (
-        <Card>
-          <Text style={styles.label}>Tu dirección Arkade</Text>
-          <Text style={styles.address} numberOfLines={2} selectable>
-            {address}
-          </Text>
-        </Card>
-      ) : null}
 
       {error ? <ErrorText>{error}</ErrorText> : null}
 
@@ -180,52 +136,17 @@ export default function OrderBookScreen() {
         </ErrorText>
       ) : null}
 
-      <Row>
-        <View style={styles.grow}>
-          <Button label="Publicar orden" onPress={() => router.push('/order/new')} />
-        </View>
-      </Row>
-      <Row>
-        <View style={styles.grow}>
-          <Button
-            label="Mensajes"
-            variant="secondary"
-            onPress={() => router.push('/messages')}
-          />
-        </View>
-      </Row>
-
-      {trades.length > 0 ? (
-        <Card>
-          <Text style={styles.label}>Tus comercios</Text>
-          {trades.map(trade => (
-            <Pressable
-              key={trade.id}
-              style={styles.tradeRow}
-              onPress={() => router.push(`/trade/${trade.orderId}`)}
-            >
-              <View style={styles.grow}>
-                <Text style={styles.sats}>
-                  {trade.sats.toLocaleString()} sats · {trade.fiatAmount}{' '}
-                  {trade.currency}
-                </Text>
-                <Text style={styles.meta}>
-                  {TRADE_STATUS_LABELS[trade.status]} ·{' '}
-                  {trade.status === 'released' ||
-                  trade.status === 'refunded'
-                    ? new Date(trade.updatedAt).toLocaleDateString()
-                    : trade.status === 'funded' || trade.status === 'fiat_sent'
-                      ? 'abre para liberar o cancelar'
-                      : 'abre para continuar'}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-        </Card>
-      ) : null}
+      <Button
+        label="Publicar orden"
+        onPress={() => router.push('/order/new')}
+      />
 
       <Choice options={SIDES} value={sideFilter} onChange={setSideFilter} />
-      <Choice options={CURRENCIES} value={currencyFilter} onChange={setCurrencyFilter} />
+      <Choice
+        options={CURRENCIES}
+        value={currencyFilter}
+        onChange={setCurrencyFilter}
+      />
 
       {visible.length === 0 ? (
         <Card>
@@ -268,22 +189,11 @@ export default function OrderBookScreen() {
         onPress={onRefresh}
         disabled={refreshing}
       />
-      <Button
-        label="Bloquear billetera"
-        variant="danger"
-        onPress={() => {
-          lock();
-          router.replace('/unlock');
-        }}
-      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1 },
-  label: { color: colors.muted, fontSize: 12, textTransform: 'uppercase' },
-  address: { color: colors.text, fontSize: 12, lineHeight: 17 },
   empty: { color: colors.text, fontSize: 14 },
   order: {
     backgroundColor: colors.card,
@@ -299,9 +209,4 @@ const styles = StyleSheet.create({
   sats: { color: colors.text, fontSize: 18, fontWeight: '600' },
   method: { color: colors.muted, fontSize: 13 },
   meta: { color: colors.muted, fontSize: 11, marginTop: 4 },
-  tradeRow: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
 });

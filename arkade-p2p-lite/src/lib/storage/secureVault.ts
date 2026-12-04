@@ -20,6 +20,7 @@ import { wordlist } from '@scure/bip39/wordlists/english.js';
 const VAULT_KEY = 'arkadep2p.vault.v1';
 const BIOMETRIC_KEY = 'arkadep2p.passphraseBio.v1';
 const BIOMETRIC_FLAG_KEY = 'arkadep2p.biometricEnabled.v1';
+const QUICK_KEY = 'arkadep2p.quickMnemonic.v1';
 const MARKER_KEY = 'arkadep2p.hasWallet.v1';
 
 export const MIN_PASSPHRASE_LENGTH = 8;
@@ -268,7 +269,44 @@ export async function deleteWalletSecrets(): Promise<void> {
       VAULT_KEY,
       BIOMETRIC_KEY,
       BIOMETRIC_FLAG_KEY,
+      QUICK_KEY,
       MARKER_KEY,
     ].map(key => SecureStore.deleteItemAsync(key).catch(() => undefined))
   );
+}
+
+/**
+ * Desbloqueo rápido opcional. Solo se usa cuando el usuario desactiva el
+ * bloqueo de pantalla en Configuración: la frase queda en el almacén seguro
+ * del sistema (Keystore en Android), sin la capa PBKDF2. Es una comodidad para
+ * probar en mutinynet y la app lo advierte en la UI.
+ */
+export async function enableQuickUnlock(mnemonic: string): Promise<void> {
+  await SecureStore.setItemAsync(
+    QUICK_KEY,
+    normalizeMnemonic(mnemonic),
+    secureOptions
+  );
+}
+
+export async function disableQuickUnlock(): Promise<void> {
+  await SecureStore.deleteItemAsync(QUICK_KEY).catch(() => undefined);
+}
+
+export async function hasQuickUnlock(): Promise<boolean> {
+  try {
+    return (await SecureStore.getItemAsync(QUICK_KEY, secureOptions)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadMnemonicQuick(): Promise<string | null> {
+  try {
+    const phrase = await SecureStore.getItemAsync(QUICK_KEY, secureOptions);
+    if (!phrase || !isValidMnemonic(phrase)) return null;
+    return normalizeMnemonic(phrase);
+  } catch {
+    return null;
+  }
 }

@@ -31,7 +31,12 @@ import {
   saveSettings,
   type AppSettings,
 } from '../settings';
-import { hasStoredWallet } from '../storage/secureVault';
+import {
+  disableQuickUnlock,
+  enableQuickUnlock,
+  hasStoredWallet,
+  loadMnemonicQuick,
+} from '../storage/secureVault';
 import { applyIncomingEvent } from '../trade/events';
 import { reconcileTrades } from '../trade/recovery';
 import { flushOutbox, persistSignedEvent } from '../nostr/outbox';
@@ -68,7 +73,8 @@ const EMPTY_SETTINGS: AppSettings = {
   defaultCurrency: 'CUP',
   tradeTimeoutSeconds: 1800,
   orderExpiryMinutes: 60,
-  autoLockSeconds: 60,
+  requireUnlock: false,
+  autoLockSeconds: 600,
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -92,34 +98,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     current.current = state;
   }, [state]);
 
-  const bootstrap = useCallback(async () => {
-    try {
-      const stored = await hasStoredWallet();
-      const db = await getExecutor();
-      const settings = await loadSettings(db);
-      setState(prev => ({
-        ...prev,
-        status: 'locked',
-        hasWallet: stored,
-        settings,
-      }));
-    } catch {
-      setState(prev => ({ ...prev, status: 'locked', hasWallet: false }));
-    }
-  }, []);
-
-  useEffect(() => {
-    // Carga inicial asíncrona desde SecureStore/SQLite; no hay estado
-    // derivable durante el render.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void bootstrap();
-  }, [bootstrap]);
-
   const hydrate = useCallback(
     async (wallet: UnlockedWallet, backupConfirmed: boolean) => {
       const db = await getExecutor();
       const settings = await loadSettings(db);
       const profile = await getWalletProfile(db);
+      if (!settings.requireUnlock) {
+        await enableQuickUnlock(wallet.mnemonic).catch(() => undefined);
+      }
       const nostr = createNostrClient({
         secretKey: wallet.nostr.secretKey,
         pubkey: wallet.nostr.pubkey,
@@ -176,6 +162,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const bootstrap = useCallback(async () => {
+    try {
+      const stored = await hasStoredWallet();
+      const db = await getExecutor();
+      const settings = await loadSettings(db);
+      if (stored && !settings.requireUnlock) {
+        // Sin bloqueo de pantalla: se abre directo con la copia rápida del
+        // almacén seguro. Si no existe (p. ej. se actualizó desde una versión
+        // anterior), se pide la passphrase una última vez.
+        const mnemonic = await loadMnemonicQuick();
+        if (mnemonic) {
+          await hydrate(await walletFromMnemonic(mnemonic), true);
+          return;
+        }
+      }
+      setState(prev => ({
+        ...prev,
+        status: 'locked',
+        hasWallet: stored,
+        settings,
+      }));
+    } catch {
+      setState(prev => ({ ...prev, status: 'locked', hasWallet: false }));
+    }
+  }, [hydrate]);
+
+  useEffect(() => {
+    // Carga inicial asíncrona desde SecureStore/SQLite; no hay estado
+    // derivable durante el render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void bootstrap();
+  }, [bootstrap]);
+
   const unlock = useCallback(
     async (passphrase: string) => {
       const wallet = await unlockWithPassphrase(passphrase);
@@ -222,6 +241,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const db = await getExecutor();
     const saved = await saveSettings(db, next);
     const prev = current.current;
+    if (saved.requireUnlock) {
+      await disableQuickUnlock();
+    } else if (prev.wallet) {
+      await enableQuickUnlock(prev.wallet.mnemonic).catch(() => undefined);
+    }
     let nostr = prev.nostr;
     if (prev.wallet && prev.nostr) {
       if (
@@ -244,6 +268,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const lock = useCallback(() => {
     const prev = current.current;
     if (prev.status === 'unlocked') {
+      // Un bloqueo manual exige la passphrase la próxima vez, aunque el
+      // bloqueo de pantalla esté desactivado; se restaura al desbloquear.
+      void disableQuickUnlock();
       prev.nostr?.close();
       prev.arkade?.close().catch(() => undefined);
     }
@@ -324,6 +351,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (
           leftAt &&
           behavior.status === 'unlocked' &&
+          behavior.settings.requireUnlock &&
           Date.now() - leftAt >= behavior.settings.autoLockSeconds * 1000
         ) {
           lock();
