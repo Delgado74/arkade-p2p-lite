@@ -18,4 +18,13 @@ describe('screen lock settings', () => {
   it('honours an explicit request to keep the lock', () => {
     expect(normalizeSettings({ requireUnlock: true }).requireUnlock).toBe(true);
   });
+
+  it('rejects an escrow timeout too short to confirm funding', () => {
+    expect(() => normalizeSettings({ tradeTimeoutSeconds: 120 })).toThrow(
+      /3 minutos/
+    );
+    expect(
+      normalizeSettings({ tradeTimeoutSeconds: 180 }).tradeTimeoutSeconds
+    ).toBe(180);
+  });
 });

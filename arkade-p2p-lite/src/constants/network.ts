@@ -35,6 +35,11 @@ export const DM_INNER_KIND = 14;
 export const MIN_SATS = 500;
 export const MAX_PAYMENT_METHOD_LENGTH = 80;
 export const DEFAULT_TIMEOUT_SECONDS = 30 * 60;
+/**
+ * Mínimo práctico: por debajo de 3 minutos el vendedor no tiene margen para
+ * fondear y que la contraparte confirme el depósito antes del timeout.
+ */
+export const MIN_TRADE_TIMEOUT_SECONDS = 3 * 60;
 export const DEFAULT_ORDER_EXPIRY_MINUTES = 60;
 /**
  * Delay de salida unilateral de mutinynet. Es una constante del operador; si

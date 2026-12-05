@@ -236,7 +236,8 @@ trade state and escrow address are intact.
 - **FR-019**: The app MUST prevent duplicate terminal transitions and duplicate
   message rendering after replay.
 - **FR-020**: The app MUST support a configurable timeout in seconds, defaulted
-  to 30 minutes for the educational build.
+  to 30 minutes for the educational build, with a minimum of 180 seconds so the
+  funder can confirm the deposit before the timeout.
 - **FR-021**: The app MUST be restricted to mutinynet for this version and MUST
   disable mainnet by configuration and by a visible guard.
 - **FR-022**: The app MUST log no mnemonics, private keys, full addresses,

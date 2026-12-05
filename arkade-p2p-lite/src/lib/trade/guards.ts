@@ -2,6 +2,7 @@
  * Guardas de seguridad del escrow. Antes de mover sats, ambas partes comparan
  * la dirección, el hash de parámetros y el hash del programa compilado.
  */
+import { MIN_TRADE_TIMEOUT_SECONDS } from '../../constants/network';
 import type { EscrowAgreement } from '../escrow/agreement';
 
 export type EscrowFingerprint = {
@@ -53,12 +54,12 @@ export function assertSameFingerprint(
 export function assertTimeoutWindow(
   timeoutAt: number,
   nowSeconds: number,
-  minSeconds = 60,
+  minSeconds = MIN_TRADE_TIMEOUT_SECONDS,
   maxSeconds = 7 * 24 * 60 * 60
 ): void {
   const delta = timeoutAt - nowSeconds;
   if (!Number.isInteger(timeoutAt) || delta < minSeconds) {
-    throw new Error('El timeout debe estar al menos un minuto en el futuro.');
+    throw new Error('El timeout debe estar al menos 3 minutos en el futuro.');
   }
   if (delta > maxSeconds) {
     throw new Error('El timeout no puede superar 7 días.');

@@ -334,7 +334,10 @@ which a compromised JS runtime can access keys.
   operator reports `txFeeRate = 0`, `intentFee.offchainInput` of 0.2% for
   far-future expiries, and dust 330 sats; the observed release settled without
   breaking the payout.
-- [ ] Confirm the minimum practical timeout accepted by the emulator.
+- [x] Confirm the minimum practical timeout accepted by the emulator. The
+  emulator accepts shorter absolute timeouts, but 120 seconds leaves no margin
+  to fund and confirm the deposit; 180 seconds worked for the T048 cancel run.
+  The app now enforces 180 seconds as the minimum.
 - [x] Confirm NIP-69 order visibility and NIP-17 DM delivery through the chosen
   relays. Publish, take, and trade DMs worked between two devices on
   2026-12-05.

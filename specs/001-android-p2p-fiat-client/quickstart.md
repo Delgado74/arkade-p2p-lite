@@ -127,8 +127,12 @@ missing, stop and fix the build.
   intent fee formula. It matched the committed constants, so no endpoint change
   was needed. This closes T023; T022 still needs the minimum timeout and the
   funding/release txids pasted here.
-- **Pending**: the cancel-after-timeout run (T048). Follow §7 with a 120-second
-  escrow timeout and record the cancel txid.
+- **2026-12-05**: the cancel-after-timeout run (T048) was executed with a
+  180-second escrow timeout. The seller cancelled after `timeoutAt`, both
+  devices showed `refunded`, and the cancel txid is
+  `dd9a0e43cccb70122ee6479ed638c36b13a6404db4c90c6b3c643b66e1eba673`.
+  A 120-second timeout was tried first but left no margin to fund and confirm
+  the deposit before expiry, so the minimum practical timeout is 180 seconds.
 
 ## 6. Two-device smoke test
 
@@ -148,7 +152,9 @@ program hash.
 
 ## 7. Cancel smoke test (T048)
 
-1. In Configuración, set the escrow timeout to `120` seconds.
+1. In Configuración, set the escrow timeout to `180` seconds. The app now
+   rejects anything shorter: 120 seconds does not leave enough time to fund the
+   escrow and confirm the deposit before `timeoutAt`.
 2. Device A publishes a sell order and Device B takes it.
 3. Device A funds the escrow from the external wallet and both devices show
    `funded`.
@@ -164,7 +170,9 @@ program hash.
 Before `timeoutAt`, the cancel action must be disabled. After `timeoutAt`, both
 release and cancel are valid; the first valid spend wins.
 
-**T048 result**: _pending — cancel txid:_
+**T048 result**: passed on 2026-12-05 with a 180-second timeout. The seller
+recovered the escrow and both devices showed `refunded`. Cancel txid:
+`dd9a0e43cccb70122ee6479ed638c36b13a6404db4c90c6b3c643b66e1eba673`.
 
 ## 8. Restart test
 

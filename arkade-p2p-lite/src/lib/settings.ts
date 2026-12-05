@@ -7,6 +7,7 @@ import {
   DEFAULT_RELAYS,
   DEFAULT_TIMEOUT_SECONDS,
   MAX_PAYMENT_METHOD_LENGTH,
+  MIN_TRADE_TIMEOUT_SECONDS,
 } from '../constants/network';
 import { currencySchema, type Currency } from './validation/schemas';
 import { getSetting, setSetting } from './storage/repositories';
@@ -63,9 +64,9 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
     defaultCurrency: currencySchema.parse(merged.defaultCurrency),
     tradeTimeoutSeconds: clampInt(
       merged.tradeTimeoutSeconds,
-      60,
+      MIN_TRADE_TIMEOUT_SECONDS,
       7 * 24 * 60 * 60,
-      'El timeout debe estar entre 1 minuto y 7 días.'
+      'El timeout debe estar entre 3 minutos y 7 días.'
     ),
     orderExpiryMinutes: clampInt(
       merged.orderExpiryMinutes,

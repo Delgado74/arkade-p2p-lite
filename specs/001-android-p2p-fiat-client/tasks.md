@@ -69,7 +69,7 @@ and the CI builds.
 on mutinynet before building the trade UI.
 
 - [x] T021 Implement `arkade-p2p-lite/scripts/spike-escrow.mjs`: load the compiled program, connect to mutinynet, derive the escrow address, and provide `address`, `fund`, `complete`, and `cancel` phases (fund the first with exactly `amount`, release with the seller's signature over the 32-byte digest, fund the second, and cancel after a short timeout).
-- [ ] T022 Run T021 in `.github/workflows/escrow.yml` and record the results in `specs/001-android-p2p-fiat-client/research.md`: operator keys, exit delay, minimum timeout, fees, and txids. **Progress (2026-12-05)**: a live operator query recorded the server key, emulator key, `unilateralExitDelay = 2048`, dust 330 sats, and the fee formula; the minimum timeout and funding/release txids are still to be pasted from the two-device runs.
+- [ ] T022 Run T021 in `.github/workflows/escrow.yml` and record the results in `specs/001-android-p2p-fiat-client/research.md`: operator keys, exit delay, minimum timeout, fees, and txids. **Progress (2026-12-05)**: a live operator query recorded the server key, emulator key, `unilateralExitDelay = 2048`, dust 330 sats, and the fee formula; the two-device cancel run set the minimum practical timeout at 180 seconds and produced txid `dd9a0e43…e1eba673`. Only the funding/release txids remain to be pasted from the T043 run.
 - [x] T023 Update `specs/001-android-p2p-fiat-client/contracts/escrow-agreement.md` and `arkade-p2p-lite/src/constants/network.ts` with the validated timeout range and endpoints. Live values matched the committed constants, so no endpoint change was needed; the unused `DEFAULT_LOCK_AFTER_MINUTES = 5` constant was removed during T059 because the lock is fixed at 10 minutes.
 
 **Checkpoint**: The covenant works on mutinynet and both peers derive the same
@@ -148,7 +148,7 @@ the seller receives the sats.
 - [x] T045 [US4] Implement `cancel` construction and submission in `arkade-p2p-lite/src/lib/escrow/cancel.ts`. Pays the whole input to the seller payout script and announces `refunded`.
 - [x] T046 [US4] Enforce terminal-state and timeout guards in `arkade-p2p-lite/src/lib/trade/transitions.ts`. Same-state transitions are idempotent; terminal jumps are rejected.
 - [x] T047 [US4] Add tests for timeout boundaries, cancel guards, and terminal idempotency in `arkade-p2p-lite/test/cancel.test.ts`. 8 tests; total 74 passing.
-- [ ] T048 [US4] Execute the mutinynet cancel runbook and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`. Runbook ready in §7; use a 120-second escrow timeout and paste the cancel txid.
+- [x] T048 [US4] Execute the mutinynet cancel runbook and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`. Passed on 2026-12-05 with a 180-second timeout; cancel txid `dd9a0e43cccb70122ee6479ed638c36b13a6404db4c90c6b3c643b66e1eba673`.
 
 **Checkpoint**: US4 works independently.
 
@@ -252,11 +252,12 @@ restarting, recover from lost DMs, and keep chat out of Operaciones.
 
 ---
 
-## Phase 15: FAB placement, manual funding check, operation filters
+## Phase 15: FAB placement, manual funding check, operation filters, timeout floor
 
 - [x] T077 [UI] Move the circular + to the lower-right corner of the book as a floating action button. `src/app/index.tsx`, `src/components/ui.tsx`.
 - [x] T078 [UI] Add COMPROBAR FONDEO for the buyer both on the trade screen and in Operaciones, so a failed poll can be retried by hand. `src/app/trade/[id].tsx`, `src/app/operations.tsx`.
 - [x] T079 [UI] Hide concluded trades from the CHAT inbox and add a TODAS / ACTIVAS / COMPLETADAS / CANCELADAS filter in the top-right corner of Operaciones, defaulting to TODAS. `src/app/messages.tsx`, `src/app/operations.tsx`.
+- [x] T080 [fix] Raise the minimum escrow timeout to 180 seconds after the T048 run showed that 120 seconds leaves no margin to fund and confirm the deposit. `src/constants/network.ts`, `src/lib/settings.ts`, `src/lib/trade/guards.ts`, `arkade-p2p-lite/test/settings.test.ts`.
 
 **Checkpoint**: New offers are created from a bottom-right FAB, the buyer can re-check funding manually, and only live conversations and filtered operations are shown.
 
