@@ -433,6 +433,25 @@ export default function TradeScreen() {
         </Card>
       )}
 
+      {trade &&
+      (trade.fundingTxid || trade.releaseTxid || trade.cancelTxid) ? (
+        <Card>
+          <Label>Comprobantes</Label>
+          {trade.fundingTxid ? (
+            <CopyRow label="Fondeo del escrow" value={trade.fundingTxid} />
+          ) : null}
+          {trade.releaseTxid ? (
+            <CopyRow label="Liberación" value={trade.releaseTxid} />
+          ) : null}
+          {trade.cancelTxid ? (
+            <CopyRow label="Cancelación" value={trade.cancelTxid} />
+          ) : null}
+          <Muted>
+            Abre el txid en el explorador de mutinynet para verificar el gasto.
+          </Muted>
+        </Card>
+      ) : null}
+
       {!mine &&
       (order.status === 'pending' ||
         (trade && !agreement && trade.status === 'taken')) ? (

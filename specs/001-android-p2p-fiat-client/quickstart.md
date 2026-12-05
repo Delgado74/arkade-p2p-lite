@@ -128,7 +128,7 @@ missing, stop and fix the build.
   was needed. This closes T023; T022 still needs the minimum timeout and the
   funding/release txids pasted here.
 - **2026-12-05**: the cancel-after-timeout run (T048) was executed with a
-  180-second escrow timeout. The seller cancelled after `timeoutAt`, both
+  180-second escrow timeout. Both devices showed `refunded`. The seller cancelled after `timeoutAt`, both
   devices showed `refunded`, and the cancel txid is
   `dd9a0e43cccb70122ee6479ed638c36b13a6404db4c90c6b3c643b66e1eba673`.
   A 120-second timeout was tried first but left no margin to fund and confirm
@@ -149,6 +149,10 @@ missing, stop and fix the build.
 
 If the addresses differ, do not fund. Compare the canonical parameters and the
 program hash.
+
+After the run, open the finished trade from **OPERACIONES -> COMPLETADAS**. The
+**Comprobantes** card shows the funding and release txids with COPIAR buttons;
+paste them into the T022 record in `research.md`.
 
 ## 7. Cancel smoke test (T048)
 
