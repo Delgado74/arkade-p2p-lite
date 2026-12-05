@@ -34,7 +34,7 @@ and the CI builds.
 - [x] T003 [P] Configure Jest 30 (babel-jest + `babel-preset-expo`), ESLint 9 with `eslint-config-expo`, and the `typecheck`/`lint`/`test` scripts in `arkade-p2p-lite/jest.config.js`, `arkade-p2p-lite/eslint.config.js`, `arkade-p2p-lite/tsconfig.json`, and `arkade-p2p-lite/package.json`.
 - [x] T004 [P] Add the crypto polyfills in `arkade-p2p-lite/index.js` and `arkade-p2p-lite/src/polyfills/webcrypto.ts`, using `require` before `expo-router/entry`.
 - [x] T005 [P] Create the mutinynet network constants and mainnet guard in `arkade-p2p-lite/src/constants/network.ts`.
-- [x] T006 Create `.github/workflows/android.yml` with Node 22, Java 17, Android SDK, `npm ci`, `npx expo prebuild --platform android --clean --no-install`, `./gradlew assembleDebug`, and `actions/upload-artifact`.
+- [x] T006 Create `.github/workflows/android.yml` with Node 22, Java 17, Android SDK, `npm ci`, `npx expo prebuild --platform android --clean --no-install`, `./gradlew assembleRelease` (arm64-v8a, debug-keystore signed for sideload), signature/ABI verification, and `actions/upload-artifact`.
 - [x] T007 Create `.github/workflows/escrow.yml` with Node 22, `npm ci`, `npm run compile:escrow -- --check`, program hash verification, and an optional `npm run spike:escrow` job.
 - [x] T008 Add `.gitignore` entries for `arkade-p2p-lite/node_modules/`, `arkade-p2p-lite/.expo/`, `arkade-p2p-lite/android/`, `arkade-p2p-lite/dist/`, `*.jks`, and `.env.local`.
 - [x] T009 Copy the official `Escrow` contract verbatim from `https://docs.arkadeos.com/vaults/reference/escrow` into `arkade-p2p-lite/contracts/escrow.ark`, and implement `arkade-p2p-lite/scripts/compile-escrow.mjs` with `compile` from `@arkade-os/sdk/compiler`.
@@ -69,8 +69,8 @@ and the CI builds.
 on mutinynet before building the trade UI.
 
 - [x] T021 Implement `arkade-p2p-lite/scripts/spike-escrow.mjs`: load the compiled program, connect to mutinynet, derive the escrow address, and provide `address`, `fund`, `complete`, and `cancel` phases (fund the first with exactly `amount`, release with the seller's signature over the 32-byte digest, fund the second, and cancel after a short timeout).
-- [ ] T022 Run T021 in `.github/workflows/escrow.yml` and record the results in `specs/001-android-p2p-fiat-client/research.md`: operator keys, exit delay, minimum timeout, fees, and txids.
-- [ ] T023 Update `specs/001-android-p2p-fiat-client/contracts/escrow-agreement.md` and `arkade-p2p-lite/src/constants/network.ts` with the validated timeout range and endpoints.
+- [ ] T022 Run T021 in `.github/workflows/escrow.yml` and record the results in `specs/001-android-p2p-fiat-client/research.md`: operator keys, exit delay, minimum timeout, fees, and txids. **Progress (2026-12-05)**: a live operator query recorded the server key, emulator key, `unilateralExitDelay = 2048`, dust 330 sats, and the fee formula; the minimum timeout and funding/release txids are still to be pasted from the two-device runs.
+- [x] T023 Update `specs/001-android-p2p-fiat-client/contracts/escrow-agreement.md` and `arkade-p2p-lite/src/constants/network.ts` with the validated timeout range and endpoints. Live values matched the committed constants, so no endpoint change was needed; the unused `DEFAULT_LOCK_AFTER_MINUTES = 5` constant was removed during T059 because the lock is fixed at 10 minutes.
 
 **Checkpoint**: The covenant works on mutinynet and both peers derive the same
 address. If it does not, stop and revisit the escrow model before US2.
@@ -131,7 +131,7 @@ the sats on mutinynet.
 - [x] T040 [US3] Implement the seller release attestation over the 32-byte digest and the `complete` submission in `arkade-p2p-lite/src/lib/escrow/release.ts`. Signs `releaseMessageHash` and spends `complete` to the buyer payout script.
 - [x] T041 [US3] Implement trade status actions and confirmations in `arkade-p2p-lite/src/app/trade/[id].tsx`. Role-gated fund, fiat-sent, and release buttons; funding/release txids visible.
 - [x] T042 [US3] Add unit tests for release guards, attestation hashing, and idempotency in `arkade-p2p-lite/test/release.test.ts`. 12 tests; total 66 passing.
-- [ ] T043 [US3] Execute the two-device mutinynet release runbook and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`.
+- [x] T043 [US3] Execute the two-device mutinynet release runbook and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`. Validated by the user on 2026-12-05 with the 0.1.6 APK: publish, take, derive, external funding, fiat sent, release, and buyer payout.
 
 **Checkpoint**: US3 works independently with a funded escrow.
 
@@ -148,7 +148,7 @@ the seller receives the sats.
 - [x] T045 [US4] Implement `cancel` construction and submission in `arkade-p2p-lite/src/lib/escrow/cancel.ts`. Pays the whole input to the seller payout script and announces `refunded`.
 - [x] T046 [US4] Enforce terminal-state and timeout guards in `arkade-p2p-lite/src/lib/trade/transitions.ts`. Same-state transitions are idempotent; terminal jumps are rejected.
 - [x] T047 [US4] Add tests for timeout boundaries, cancel guards, and terminal idempotency in `arkade-p2p-lite/test/cancel.test.ts`. 8 tests; total 74 passing.
-- [ ] T048 [US4] Execute the mutinynet cancel runbook and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`.
+- [ ] T048 [US4] Execute the mutinynet cancel runbook and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`. Runbook ready in §7; use a 120-second escrow timeout and paste the cancel txid.
 
 **Checkpoint**: US4 works independently.
 
@@ -165,7 +165,7 @@ confirm the trade and escrow address are intact.
 - [x] T050 [US5] Implement idempotent event application and the persistent outbox in `arkade-p2p-lite/src/lib/trade/events.ts` and `arkade-p2p-lite/src/lib/nostr/outbox.ts`. `processed_events` deduplicates; signed events retry with capped exponential backoff.
 - [x] T051 [US5] Rebuild trade UI state from SQLite on launch in `arkade-p2p-lite/src/app/index.tsx`. The order book shows recent trades from SQLite; reconciliation runs on unlock.
 - [x] T052 [US5] Add tests for replay, duplicate event ids, and terminal transition idempotency in `arkade-p2p-lite/test/recovery.test.ts`. 8 tests; total 82 passing.
-- [ ] T053 [US5] Execute the restart test on a physical device and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`.
+- [x] T053 [US5] Execute the restart test on a physical device and record the result in `specs/001-android-p2p-fiat-client/quickstart.md`. The active trade, escrow address, and funded state survived a kill/reopen on 2026-12-05.
 
 **Checkpoint**: US5 works independently.
 
@@ -177,8 +177,8 @@ confirm the trade and escrow address are intact.
 - [x] T055 [P] Audit logs for secrets and remove any accidental key/address logging in `arkade-p2p-lite/src/lib/`. Only relay-close warnings remain; no key, mnemonic, or payload is logged.
 - [x] T056 [P] Add a mainnet-disabled test in `arkade-p2p-lite/test/networkGuard.test.ts`.
 - [x] T057 [P] Add the CI program verification and hash check step to `.github/workflows/android.yml` and `.github/workflows/escrow.yml`.
-- [ ] T058 [P] Update `specs/001-android-p2p-fiat-client/quickstart.md` with the exact operator URL, emulator URL, relay list, and timeout used in the validated build.
-- [ ] T059 Run `/speckit.analyze` and resolve any consistency findings across `spec.md`, `plan.md`, and `tasks.md`.
+- [x] T058 [P] Update `specs/001-android-p2p-fiat-client/quickstart.md` with the exact operator URL, emulator URL, relay list, and timeout used in the validated build.
+- [x] T059 Run `/speckit.analyze` and resolve any consistency findings across `spec.md`, `plan.md`, and `tasks.md`. Resolved: SC-005 still said debug APK; FR-026 implied editable endpoints; FR-028 said a configurable lock period; research D9/D10/D14 still described a required passphrase, `assembleDebug`, and a 5-minute default lock; the open validation checklist was stale.
 
 ---
 

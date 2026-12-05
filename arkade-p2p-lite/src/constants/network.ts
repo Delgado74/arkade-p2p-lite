@@ -36,7 +36,6 @@ export const MIN_SATS = 500;
 export const MAX_PAYMENT_METHOD_LENGTH = 80;
 export const DEFAULT_TIMEOUT_SECONDS = 30 * 60;
 export const DEFAULT_ORDER_EXPIRY_MINUTES = 60;
-export const DEFAULT_LOCK_AFTER_MINUTES = 5;
 /**
  * Delay de salida unilateral de mutinynet. Es una constante del operador; si
  * rota, cambia la dirección del escrow y ambas partes deben actualizar la app.

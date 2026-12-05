@@ -40,8 +40,11 @@ Open **Actions -> Android APK -> Run workflow**, or push to `main`. The workflow
 3. installs the Android SDK;
 4. runs `npm ci`;
 5. runs `npx expo prebuild --platform android --clean --no-install`;
-6. runs `./gradlew assembleDebug`;
-7. uploads the APK as the `arkade-p2p-lite-debug` artifact.
+6. runs `./gradlew assembleRelease` for `arm64-v8a` only;
+7. signs the release APK with the Android debug keystore (sideload/testing
+   only, not for Play Store distribution);
+8. verifies the APK signature and ABI;
+9. uploads the APK as the `arkade-p2p-lite-release` artifact.
 
 No local dependency download is required.
 
@@ -50,7 +53,7 @@ No local dependency download is required.
 Download the artifact from the workflow run, unzip it, and install the APK:
 
 ```bash
-adb install -r arkade-p2p-lite-debug.apk
+adb install -r app-release.apk
 ```
 
 Or copy the APK to the device and open it with the file manager. Allow installs
@@ -68,12 +71,18 @@ On first launch:
    - default currency (`CUP`, `USD`, or `EUR`);
    - escrow timeout in seconds (default 1800);
    - order expiry in minutes (default 60);
-   - automatic lock in seconds (default 60).
+   - screen lock (optional; off by default for testing).
+   When enabled, the app locks after 10 minutes in the background.
 
-The operator (`https://mutinynet.arkade.sh`), emulator
-(`https://emulator.mutinynet.arkade.sh`), and network (`mutinynet`) are pinned
-in the build and shown read-only. Mainnet is disabled in code. The app shows a
-testnet banner; if it is missing, stop and fix the build.
+The operator (`https://mutinynet.arkade.sh`), indexer
+(`https://mutinynet.arkade.sh`), emulator
+(`https://emulator.mutinynet.arkade.sh`), esplora
+(`https://mempool.mutinynet.arkade.sh/api`), and network (`mutinynet`) are
+pinned in the build and shown read-only. Default relays are
+`wss://relay.damus.io`, `wss://nos.lol`, and `wss://relay.primal.net`; the
+default escrow timeout is 1800 seconds and the default order expiry is 60
+minutes. Mainnet is disabled in code. The app shows a testnet banner; if it is
+missing, stop and fix the build.
 
 ### Implemented in this build
 
@@ -99,13 +108,27 @@ testnet banner; if it is missing, stop and fix the build.
 - The maker's trade screen refreshes from SQLite before a trade row exists, and
   the taker re-sends the request while waiting, so a lost DM self-heals.
 - Idempotent application of trade messages, a persistent outbox with backoff,
-  startup reconciliation of non-terminal trades, and a "Tus comercios" section
+  startup reconciliation of non-terminal trades, and the OPERACIONES screen
   rebuilt from SQLite.
+- Bottom navigation (LIBRO / OPERACIONES / CHAT), a left-side menu, an optional
+  screen lock, copy buttons, external funding, and role-specific actions.
 
-The mutinynet two-device release and cancel runs (T043/T048) and the physical
-restart test (T053) still have to be executed before relying on the flow with
-meaningful amounts; the local test suite does not prove the operator accepts
-`complete`/`cancel` for this covenant.
+### Validation record
+
+- **2026-12-05**: two-device release flow validated by the user with the 0.1.6
+  APK (`versionCode` 7, commit `ebddbea`): publish, take, derive escrow, fund
+  from an external wallet, mark fiat sent, and release. `complete` was accepted
+  by the operator. This closes T043.
+- **2026-12-05**: killing and reopening the app preserved the active trade, its
+  escrow address, and the funded state. This closes T053. Use COMPROBAR FONDEO
+  if the index poll has not caught up yet.
+- **2026-12-05**: live operator query confirmed `unilateralExitDelay = 2048`,
+  program hash `9cdf7fa6...ae343`, server/emulator keys, dust 330 sats, and the
+  intent fee formula. It matched the committed constants, so no endpoint change
+  was needed. This closes T023; T022 still needs the minimum timeout and the
+  funding/release txids pasted here.
+- **Pending**: the cancel-after-timeout run (T048). Follow §7 with a 120-second
+  escrow timeout and record the cancel txid.
 
 ## 6. Two-device smoke test
 
@@ -123,16 +146,25 @@ meaningful amounts; the local test suite does not prove the operator accepts
 If the addresses differ, do not fund. Compare the canonical parameters and the
 program hash.
 
-## 7. Cancel smoke test
+## 7. Cancel smoke test (T048)
 
-1. Create and fund a second trade.
-2. Do not release.
-3. Wait until `timeoutAt` is reached.
-4. Device A (sats seller) executes the cancel.
-5. Device A receives the sats.
+1. In Configuración, set the escrow timeout to `120` seconds.
+2. Device A publishes a sell order and Device B takes it.
+3. Device A funds the escrow from the external wallet and both devices show
+   `funded`.
+4. Do not mark fiat sent and do not release. The buyer keeps the app open so the
+   trade stays live.
+5. Wait until `timeoutAt` is reached; the countdown uses a 60-second
+   conservative margin, so the cancel button enables slightly after the
+   absolute timeout.
+6. Device A (sats seller) presses CANCELAR and confirms.
+7. Device A receives the whole escrow input and both devices show `refunded`.
+8. Copy the cancel txid from the trade screen and paste it below.
 
 Before `timeoutAt`, the cancel action must be disabled. After `timeoutAt`, both
 release and cancel are valid; the first valid spend wins.
+
+**T048 result**: _pending — cancel txid:_
 
 ## 8. Restart test
 
@@ -149,7 +181,7 @@ release and cancel are valid; the first valid spend wins.
 | No APK artifact | Workflow failed; inspect the Gradle or `expo prebuild` step. |
 | Escrow program hash mismatch | Run `npm run compile:escrow` and commit both generated files; do not hand-edit them. |
 | App cannot reach relays | Settings -> relays; device connectivity. |
-| App cannot reach the operator | Settings -> operator/emulator URLs; mutinynet status. |
+| App cannot reach the operator | Operator/indexer/emulator URLs are read-only in Configuración; check mutinynet status and rebuild if they are wrong. |
 | Escrow addresses differ | Do not fund; compare the canonical parameters and program hash. |
 | Funding not detected | Wait for the output; verify the amount and address. |
 | Cancel disabled | `timeoutAt` has not been reached; check the countdown. |

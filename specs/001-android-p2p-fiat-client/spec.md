@@ -249,13 +249,15 @@ trade state and escrow address are intact.
   as an artifact.
 - **FR-025**: The app MUST NOT require Node, Java, Android SDK, or Gradle to be
   installed on a developer machine to produce a testable APK.
-- **FR-026**: The app MUST provide a settings view for relays, operator and
-  emulator endpoints, network, default currency, timeout, and order expiry,
-  with mutinynet as the only enabled network.
+- **FR-026**: The app MUST provide a settings view for relays, default
+  currency, timeout, order expiry, and the optional screen lock. Operator,
+  indexer, emulator, and Esplora endpoints, the program hash, and the network
+  are shown read-only with mutinynet as the only enabled network.
 - **FR-027**: The app MUST handle a missing or unreachable operator or relay by
   showing a recoverable error and retrying, without losing persisted state.
-- **FR-028**: The app MUST lock after a configurable background period and MUST
-  clear the decrypted mnemonic and signing key material from memory on lock.
+- **FR-028**: The screen lock MUST be optional and off by default. When
+  enabled, the app MUST lock after 10 minutes in the background and clear the
+  decrypted mnemonic and signing key material from memory on lock.
 - **FR-029**: The app MUST run no remote code, load no remote web content, and
   use no WebView for screens that handle keys or trade actions.
 
@@ -290,8 +292,9 @@ trade state and escrow address are intact.
   without manual database edits.
 - **SC-004**: Killing and reopening the app preserves the trade state and the
   escrow address in 100% of tested restarts.
-- **SC-005**: The GitHub Actions workflow produces an installable debug APK
-  artifact on every successful push to the main branch.
+- **SC-005**: The GitHub Actions workflow produces an installable, signed
+  `arm64-v8a` release APK artifact on every successful push to the main
+  branch.
 - **SC-006**: A secrets scan of logs and build artifacts finds no mnemonic,
   private key, or complete signed transaction.
 - **SC-007**: Mainnet is disabled in the shipped educational build, verified by

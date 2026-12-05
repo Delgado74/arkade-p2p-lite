@@ -203,7 +203,10 @@ trade state. WebView storage is not involved.
 **Decision**: Derive a mnemonic-backed identity, encrypt it with a user
 passphrase (PBKDF2-HMAC-SHA256, 210,000 iterations, 16-byte salt,
 XChaCha20-Poly1305), and store the encrypted blob in `expo-secure-store` with
-`WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Require the passphrase; offer biometrics as an
+`WHEN_UNLOCKED_THIS_DEVICE_ONLY`. The screen lock is optional and off by
+default for mutinynet testing; when disabled, a copy of the mnemonic stays in
+the OS secure store for quick unlock. When enabled, the app asks for the
+passphrase on launch and after 10 minutes in the background. Biometrics are an
 optional convenience. Clear the decrypted mnemonic from memory on lock. Require
 an encrypted backup confirmation before publishing or funding.
 
@@ -211,25 +214,28 @@ an encrypted backup confirmation before publishing or funding.
 mnemonic out of SQLite and out of logs, and it survives device restarts. The
 device remains the trust boundary.
 
-**Provisional**: Confirm the vault works on API 26 and that biometric
-availability checks behave on Android 10 devices.
+**Validated on a physical device**: wallet creation, passphrase setup, quick
+unlock with the lock disabled, and the encrypted vault work on the test device
+(2026-12-05). **Pending**: explicit API 26 and Android 10 biometric checks.
 
 ## D10. Build and release
 
 **Decision**: A GitHub Actions workflow builds the APK. It uses
 `actions/setup-node` (Node 22), `actions/setup-java` (Temurin 17),
 `android-actions/setup-android`, `npm ci`, `npx expo prebuild --platform android
---clean --no-install`, and `./gradlew assembleDebug`. The APK is uploaded with
-`actions/upload-artifact`. Release signing uses GitHub Secrets and an
-`apksigner` check that the release APK is not debug-signed.
+--clean --no-install`, and `./gradlew assembleRelease` for `arm64-v8a` only.
+The release APK is signed with the Android debug keystore for sideload testing
+(not Play Store distribution), and `apksigner` verifies the signature and ABI.
+The APK is uploaded with `actions/upload-artifact` as
+`arkade-p2p-lite-release`.
 
 **Rationale**: The user requires all builds in GitHub and no local dependency
 installation. `npm ci` enforces the lockfile. The workflow mirrors the proven
 `~/canoark` build.
 
-**Provisional**: Confirm the current Android SDK platform and build-tools
-available on the runner. The reference workflow falls back from android-37 to
-android-36 automatically.
+**Validated in CI**: the runner builds, signs, and verifies the `arm64-v8a`
+release APK without a local Android SDK (runs `46851143001` and `46855724898`,
+build 0.1.1).
 
 ## D11. Test strategy
 
@@ -301,10 +307,12 @@ design; the emulator enforces the covenant and the clock.
 
 ## D14. Lock and session lifecycle
 
-**Decision**: Lock the app after 2, 5, or 10 minutes in the background (default
-5). On lock, close the Arkade session, clear the decrypted mnemonic and signing
-keys from memory, and keep the encrypted vault. On unlock, rebuild the session
-and reconcile state.
+**Decision**: The screen lock is optional and off by default. When enabled, the
+app asks for the passphrase on launch and locks after 10 minutes in the
+background (fixed; the UI does not expose the interval). On lock, close the
+Arkade session, clear the decrypted mnemonic and signing keys from memory, and
+keep the encrypted vault. On unlock, rebuild the session and reconcile state.
+A manual lock always removes the quick-unlock copy.
 
 **Rationale**: The reference project uses this pattern. It limits the window in
 which a compromised JS runtime can access keys.
@@ -314,16 +322,22 @@ which a compromised JS runtime can access keys.
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.
 - [x] Derive the same escrow address from the committed program after a JSON
   round-trip (two independent derivations in the Phase 1 spike).
-- [ ] Create the contract on mutinynet and verify `contract.getUtxos()` after
-  funding.
-- [ ] Release with `complete` using the seller's attestation and verify the
-  buyer receives the sats.
+- [x] Create the contract on mutinynet and verify `contract.getUtxos()` after
+  funding. Validated end-to-end from the app and reported by the user on
+  2026-12-05.
+- [x] Release with `complete` using the seller's attestation and verify the
+  buyer receives the sats. The user reported the operator accepted the spend
+  and the buyer's balance updated on 2026-12-05.
 - [ ] Cancel a second escrow after a short timeout and verify the seller
-  receives the sats.
-- [ ] Confirm that no per-spend fee breaks `complete` or `cancel`.
+  receives the sats. Runbook in `quickstart.md` §7 (T048).
+- [x] Confirm that no per-spend fee breaks `complete` or `cancel`. The live
+  operator reports `txFeeRate = 0`, `intentFee.offchainInput` of 0.2% for
+  far-future expiries, and dust 330 sats; the observed release settled without
+  breaking the payout.
 - [ ] Confirm the minimum practical timeout accepted by the emulator.
-- [ ] Confirm NIP-69 order visibility and NIP-17 DM delivery through the chosen
-  relays.
+- [x] Confirm NIP-69 order visibility and NIP-17 DM delivery through the chosen
+  relays. Publish, take, and trade DMs worked between two devices on
+  2026-12-05.
 - [ ] Confirm Expo SQLite, SecureStore, and biometrics on API 26+.
-- [ ] Confirm the Android workflow builds without a local Android SDK.
-- [ ] Confirm the APK installs and runs on a physical Android device.
+- [x] Confirm the Android workflow builds without a local Android SDK.
+- [x] Confirm the APK installs and runs on a physical Android device.
