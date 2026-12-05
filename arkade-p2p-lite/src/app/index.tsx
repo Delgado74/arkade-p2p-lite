@@ -116,9 +116,10 @@ export default function OrderBookScreen() {
     ]);
 
   return (
-    <Screen header={<AppHeader active="book" />} footer={<BottomTabs active="book" />}>
-      <View style={styles.titleRow}>
-        <Title>Libro</Title>
+    <Screen
+      header={<AppHeader active="book" />}
+      footer={<BottomTabs active="book" />}
+      floating={
         <Pressable
           onPress={onNewOrder}
           style={styles.fab}
@@ -127,7 +128,9 @@ export default function OrderBookScreen() {
         >
           <Text style={styles.fabText}>+</Text>
         </Pressable>
-      </View>
+      }
+    >
+      <Title>Libro</Title>
       <Muted>
         Órdenes públicas de mutinynet. Entra en una para ver el escrow o tomarla.
       </Muted>
@@ -194,23 +197,23 @@ export default function OrderBookScreen() {
 }
 
 const styles = StyleSheet.create({
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   fab: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   fabText: {
     color: colors.accentText,
-    fontSize: 28,
-    lineHeight: 30,
+    fontSize: 32,
+    lineHeight: 34,
     fontWeight: '700',
     marginTop: -2,
   },

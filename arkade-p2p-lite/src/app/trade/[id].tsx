@@ -492,8 +492,14 @@ export default function TradeScreen() {
         <>
           <Muted>
             Esperando que el vendedor de sats fondee el escrow. La app lo detecta
-            automáticamente.
+            automáticamente; si no aparece, pulsa COMPROBAR FONDEO.
           </Muted>
+          <Button
+            label={busy ? 'Comprobando…' : 'COMPROBAR FONDEO'}
+            variant="secondary"
+            onPress={onCheckFunding}
+            disabled={busy}
+          />
           <Button
             label="CANCELAR"
             variant="danger"

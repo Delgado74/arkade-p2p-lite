@@ -252,6 +252,16 @@ restarting, recover from lost DMs, and keep chat out of Operaciones.
 
 ---
 
+## Phase 15: FAB placement, manual funding check, operation filters
+
+- [x] T077 [UI] Move the circular + to the lower-right corner of the book as a floating action button. `src/app/index.tsx`, `src/components/ui.tsx`.
+- [x] T078 [UI] Add COMPROBAR FONDEO for the buyer both on the trade screen and in Operaciones, so a failed poll can be retried by hand. `src/app/trade/[id].tsx`, `src/app/operations.tsx`.
+- [x] T079 [UI] Hide concluded trades from the CHAT inbox and add a TODAS / ACTIVAS / COMPLETADAS / CANCELADAS filter in the top-right corner of Operaciones, defaulting to TODAS. `src/app/messages.tsx`, `src/app/operations.tsx`.
+
+**Checkpoint**: New offers are created from a bottom-right FAB, the buyer can re-check funding manually, and only live conversations and filtered operations are shown.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

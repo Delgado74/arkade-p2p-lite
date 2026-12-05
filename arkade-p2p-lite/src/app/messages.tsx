@@ -69,8 +69,10 @@ export default function MessagesScreen() {
 
     const collected: Thread[] = [];
     for (const trade of trades) {
+      // Los comercios concluidos (liberados, devueltos o cancelados) salen
+      // del inbox: ya no hay nada que acordar.
+      if (isTerminal(trade.status)) continue;
       const count = counts.get(trade.id) ?? 0;
-      if (isTerminal(trade.status) && count === 0) continue;
       const last = latest.get(trade.id);
       collected.push({
         trade,

@@ -35,6 +35,7 @@ export function Screen({
   scroll = true,
   header,
   footer,
+  floating,
   scrollToEnd = false,
 }: {
   children: ReactNode;
@@ -43,6 +44,8 @@ export function Screen({
   header?: ReactNode;
   /** Barra fija al pie, fuera del ScrollView (menú inferior). */
   footer?: ReactNode;
+  /** Elemento flotante sobre el contenido, p. ej. un FAB. */
+  floating?: ReactNode;
   /** Mantiene el scroll al final (útil para chats). */
   scrollToEnd?: boolean;
 }) {
@@ -76,6 +79,11 @@ export function Screen({
           <View style={styles.flex}>{content}</View>
         )}
         {footer}
+        {floating ? (
+          <View pointerEvents="box-none" style={styles.floating}>
+            {floating}
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -211,6 +219,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 },
   scroll: { padding: 20, paddingBottom: 120, flexGrow: 1 },
   scrollChat: { padding: 20, paddingBottom: 12, flexGrow: 1 },
+  floating: { position: 'absolute', right: 20, bottom: 70 },
   inner: { flex: 1, gap: 14 },
   title: { color: colors.text, fontSize: 26, fontWeight: '700' },
   subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },
