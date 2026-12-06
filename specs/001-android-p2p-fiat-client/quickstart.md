@@ -80,8 +80,9 @@ The operator (`https://mutinynet.arkade.sh`), indexer
 (`https://mempool.mutinynet.arkade.sh/api`), and network (`mutinynet`) are
 pinned in the build and shown read-only. Default relays are
 `wss://relay.damus.io`, `wss://nos.lol`, and `wss://relay.primal.net`; the
-default escrow timeout is 1800 seconds and the default order expiry is 60
-minutes. Mainnet is disabled in code. The app shows a testnet banner; if it is
+reference rate comes from `https://api.yadio.io/exrates/BTC` and is cached for
+one hour; the default escrow timeout is 1800 seconds and the default order
+expiry is 60 minutes. Mainnet is disabled in code. The app shows a testnet banner; if it is
 missing, stop and fix the build.
 
 ### Implemented in this build
@@ -112,6 +113,9 @@ missing, stop and fix the build.
   rebuilt from SQLite.
 - Bottom navigation (LIBRO / OPERACIONES / CHAT), a left-side menu, an optional
   screen lock, copy buttons, external funding, and role-specific actions.
+- v0.2: a BTC/fiat reference rate from Yadio with a one-hour local cache,
+  manual refresh, stale fallback, and a "CALCULAR SATS DESDE FIAT" helper. It
+  is informational only; orders stay fixed-price.
 
 ### Validation record
 
@@ -198,6 +202,7 @@ recovered the escrow and both devices showed `refunded`. Cancel txid:
 | Escrow addresses differ | Do not fund; compare the canonical parameters and program hash. |
 | Funding not detected | Wait for the output; verify the amount and address. |
 | Cancel disabled | `timeoutAt` has not been reached; check the countdown. |
+| Reference rate unavailable | Check connectivity or press ACTUALIZAR TASA in the order form; publishing still works at a fixed price. |
 | Release fails | Check the seller's attestation, the emulator URL, and the contract output. |
 | Mainnet warning | The build is misconfigured; do not proceed. |
 

@@ -44,14 +44,13 @@ support multiple profiles without a destructive migration.
 | `updated_at` | TEXT | ISO-8601 |
 
 Required keys:
-- `network` (must be `mutinynet`)
-- `relays` (JSON array)
-- `operator_url`
-- `emulator_url`
-- `currency_default`
-- `timeout_seconds`
-- `order_expiry_minutes`
-- `lock_after_minutes`
+- `app.settings.v1` (JSON `AppSettings`: relays, default currency, trade
+  timeout, order expiry, optional lock, fixed 10-minute auto-lock)
+- `rates.cache.v1` (JSON `{ fetchedAt: number; rates: Record<string, number> }`,
+  the last Yadio BTC/fiat map; fresh for one hour)
+
+The rate cache is informational and is never part of an order, agreement, or
+escrow. A corrupt or expired entry is ignored and refetched.
 
 ### `orders`
 

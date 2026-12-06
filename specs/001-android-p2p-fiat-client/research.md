@@ -344,6 +344,36 @@ A manual lock always removes the quick-unlock copy.
 **Rationale**: The reference project uses this pattern. It limits the window in
 which a compromised JS runtime can access keys.
 
+## D15. Reference exchange rates without a daemon (v0.2)
+
+**Decision**: Fetch BTC/fiat reference rates from Yadio over HTTPS
+(`https://api.yadio.io/exrates/BTC`), validate the `{ BTC: { CUR: number } }`
+shape, cache the whole map in the `settings` table under `rates.cache.v1`, and
+consider it fresh for one hour. Offer a manual refresh and a
+"calculate sats from fiat" helper in the new-order form. If the network fails,
+use the stale cache with a visible marker; if there is no cache, show the rate
+as unavailable and keep the form usable.
+
+**Rationale**: Mostro's client reads a NIP-33 `kind 30078` event with d-tag
+`mostro-rates` signed by its daemon, falls back to Yadio, and then to a local
+cache. This project is client-only: there is no daemon, no Mostro pubkey, and
+no trusted signer for a rate event. Accepting an arbitrary Nostr rate event
+would be an unauthenticated price oracle. Yadio is therefore the only source,
+with the same one-hour freshness rule. The rate is informational: orders stay
+fixed-price and the rate never enters the agreement or the escrow.
+
+**Out of scope**: market-rate orders (`amount: 0` plus `premium`), premium
+validation, and pricing at trade time. Those require a daemon that fixes the
+price when the trade starts, which contradicts the client-only constraint.
+
+**Alternatives considered**:
+- Read a `mostro-rates` event from a relay: rejected without a trusted instance
+  pubkey; anyone could publish a misleading rate.
+- Hardcode a rate: rejected; it goes stale immediately and teaches the wrong
+  model.
+- Block publishing when the rate is missing: rejected; the order is fixed-price
+  and does not depend on the rate.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.

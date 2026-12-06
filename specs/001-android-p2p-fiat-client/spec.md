@@ -150,6 +150,33 @@ trade state and escrow address are intact.
 3. **Given** a trade that reached a terminal state, **When** the app restarts,
    **Then** the terminal state is not applied a second time.
 
+### User Story 8 - Reference exchange rates (Priority: P8, v0.2)
+
+The maker wants to see a reference BTC/fiat rate so that pricing a fixed order
+in sats is easier, without turning the order into a market-priced order.
+
+**Why this priority**: It reduces pricing mistakes and teaches how P2P apps
+quote fiat, but it does not change the escrow, the agreement, or the protocol.
+
+**Independent Test**: With the network available, open the new order form,
+confirm that "1 BTC = X CUR" appears, press CALCULAR SATS DESDE FIAT, and verify
+that the sats field is filled and can be published. Repeat with the network
+blocked and confirm the form still publishes at a fixed price.
+
+**Acceptance Scenarios**:
+
+1. **Given** an unlocked app, **When** the maker selects a currency in the new
+   order form, **Then** the app shows the reference rate and when it was
+   fetched, with a manual refresh action.
+2. **Given** a fiat amount and an available rate, **When** the maker asks to
+   calculate sats, **Then** the sats field is filled with the rounded
+   conversion and normal order validation still applies.
+3. **Given** no connectivity and no cached rate, **When** the maker publishes,
+   **Then** the app shows the rate as unavailable but does not block a
+   fixed-price order.
+4. **Given** a published order, **Then** the rate is not part of the order or
+   the escrow agreement, and the price does not change with the market.
+
 ---
 
 ### Edge Cases
@@ -261,6 +288,18 @@ trade state and escrow address are intact.
   decrypted mnemonic and signing key material from memory on lock.
 - **FR-029**: The app MUST run no remote code, load no remote web content, and
   use no WebView for screens that handle keys or trade actions.
+- **FR-030**: The app MUST fetch BTC/fiat reference rates over HTTPS from Yadio,
+  cache them locally for at most one hour, and offer a manual refresh.
+- **FR-031**: The app MUST show the reference rate and its fetch time, and MUST
+  let the maker convert a fiat amount to sats as a form helper.
+- **FR-032**: The app MUST NOT block publishing, taking, funding, or releasing
+  when the reference rate is unavailable, and MUST NOT include the rate in the
+  order, agreement, or escrow.
+- **FR-033**: The app MUST treat the rate as informational only. Market-rate
+  orders, premiums, a pricing daemon, and trusted Nostr rate events are out of
+  scope for this client-only version.
+- **FR-034**: The app MUST validate rate responses, ignore non-positive or
+  malformed values, and surface a friendly error when no usable rate exists.
 
 ### Key Entities
 
@@ -305,6 +344,9 @@ trade state and escrow address are intact.
   not match.
 - **SC-009**: A two-device trade can be completed without either peer sending a
   raw transaction or a partial signature over a channel other than Nostr.
+- **SC-010**: The reference-rate helper never changes the escrow address,
+  program hash, agreement, or published price, and publishing still works with
+  the network blocked and no cached rate.
 
 ## Assumptions
 
@@ -324,8 +366,12 @@ trade state and escrow address are intact.
   logic.
 - Fiat payment happens entirely outside the app and is verified manually by the
   seller.
-- No independent arbiter, no bonds, no community fee, no market-rate price
-  oracle, no reputation, and no range orders in this version.
+- No independent arbiter, no bonds, no community fee, no reputation, and no
+  range orders in this version.
+- v0.2 adds an informational BTC/fiat reference rate (Yadio plus a local
+  one-hour cache) for pricing help only. There is no daemon, no premium, no
+  market-rate order type, and no Nostr rate event signed by a trusted instance
+  in this client-only build; orders remain fixed-price.
 - The timeout is a configurable absolute Unix timestamp; the default is 30
   minutes for the educational build. The app validates the minimum accepted by
   the operator.

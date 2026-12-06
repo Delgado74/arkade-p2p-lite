@@ -1,5 +1,10 @@
-import { useState } from 'react';
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  Redirect,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   Button,
@@ -27,6 +32,12 @@ import {
   type Side,
 } from '../../lib/validation/schemas';
 import { errorMessage } from '../../lib/errors';
+import {
+  fiatToSats,
+  getRate,
+  type RateQuote,
+} from '../../lib/rates';
+import { MIN_SATS } from '../../constants/network';
 
 const CURRENCIES = [
   { value: 'CUP' as const, label: 'CUP' },
@@ -51,6 +62,37 @@ export default function NewOrderScreen() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [rate, setRate] = useState<RateQuote | null>(null);
+  const [rateBusy, setRateBusy] = useState(false);
+  const [rateError, setRateError] = useState('');
+
+  const loadRate = useCallback(
+    async (force: boolean) => {
+      if (status !== 'unlocked') return;
+      try {
+        const db = await getExecutor();
+        setRateBusy(true);
+        setRateError('');
+        const quote = await getRate(db, currency, {
+          force,
+          fetchImpl: fetch,
+        });
+        setRate(quote);
+      } catch (caught) {
+        setRate(null);
+        setRateError(errorMessage(caught));
+      } finally {
+        setRateBusy(false);
+      }
+    },
+    [currency, status]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadRate(false);
+    }, [loadRate])
+  );
 
   if (status === 'loading') {
     return <Screen><Text style={styles.loading}>Cargando…</Text></Screen>;
@@ -98,6 +140,24 @@ export default function NewOrderScreen() {
   };
 
   const ratio = Number(sats) > 0 ? Number(fiatAmount) / Number(sats) : 0;
+
+  const onUseRate = () => {
+    setError('');
+    if (!rate) {
+      setError('Todavía no hay una tasa de referencia disponible.');
+      return;
+    }
+    try {
+      const fiat = Number(fiatAmount);
+      const satsValue = fiatToSats(fiat, rate.rate);
+      if (satsValue < MIN_SATS) {
+        throw new Error(`El monto equivale a menos de ${MIN_SATS} sats.`);
+      }
+      setSats(String(satsValue));
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
 
   return (
     <Screen>
@@ -147,6 +207,50 @@ export default function NewOrderScreen() {
         <Label>Moneda</Label>
         <Choice options={CURRENCIES} value={currency} onChange={setCurrency} />
 
+        <Label>Referencia de mercado</Label>
+        {rateBusy ? (
+          <Muted>Cargando tasa de Yadio…</Muted>
+        ) : rate ? (
+          <>
+            <Text style={styles.rateText}>
+              1 BTC ={' '}
+              {rate.rate.toLocaleString(undefined, {
+                maximumFractionDigits: 2,
+              })}{' '}
+              {currency}
+            </Text>
+            <Muted>
+              {rate.source === 'network'
+                ? 'Tasa actualizada'
+                : rate.source === 'cache'
+                  ? 'Tasa en caché'
+                  : 'Sin conexión: última tasa guardada'}
+              {' · '}
+              {new Date(rate.fetchedAt * 1000).toLocaleString()}
+            </Muted>
+            <Button
+              label="CALCULAR SATS DESDE FIAT"
+              variant="secondary"
+              onPress={onUseRate}
+            />
+          </>
+        ) : (
+          <Muted>
+            No se pudo obtener la tasa. Puedes publicar igualmente a precio fijo.
+          </Muted>
+        )}
+        {rateError ? <Muted>{rateError}</Muted> : null}
+        <Button
+          label={rateBusy ? 'Actualizando…' : 'ACTUALIZAR TASA'}
+          variant="secondary"
+          onPress={() => void loadRate(true)}
+          disabled={rateBusy}
+        />
+        <Muted>
+          Referencia informativa. La orden se publica a precio fijo y el escrow
+          no cambia.
+        </Muted>
+
         <Label>Método de pago (preferencia)</Label>
         <Field
           value={paymentMethod}
@@ -188,4 +292,5 @@ const styles = StyleSheet.create({
   loading: { color: colors.text },
   ratio: { paddingTop: 4 },
   ratioText: { color: colors.muted, fontSize: 12 },
+  rateText: { color: colors.text, fontSize: 16, fontWeight: '700' },
 });

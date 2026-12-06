@@ -56,10 +56,12 @@ El build del APK no requiere instalar Android, Java ni Gradle en local.
 
 ## Estado
 
-Implementadas US1–US5: creación/importación de billetera, libro de órdenes
-NIP-69, toma y términos, fondeo verificado, aviso de pago fiat, liberación,
-timeout/cancel y recuperación con outbox persistente.
+v0.2. Implementadas US1–US8: creación/importación de billetera, libro de
+órdenes NIP-69, toma y términos, fondeo verificado, aviso de pago fiat,
+liberación, timeout/cancel, recuperación con outbox persistente, y tasas de
+referencia BTC/fiat con caché de una hora.
 
-Pendiente antes de usar montos relevantes: validar `complete` y `cancel` contra
-mutinynet (T022/T043/T048), probar el reinicio en un dispositivo físico (T053)
-y ejecutar el análisis de consistencia SDD (T059).
+Validado en mutinynet con dos dispositivos: liberación (`complete`), cancelación
+tras el timeout, reinicio de la app y captura de txids. La tasa es solo
+informativa; las órdenes siguen siendo a precio fijo y el escrow no cambia.
+Queda como comprobación opcional la biometría en Android 10.

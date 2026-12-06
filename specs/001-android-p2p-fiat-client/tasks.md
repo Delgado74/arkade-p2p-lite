@@ -265,6 +265,21 @@ restarting, recover from lost DMs, and keep chat out of Operaciones.
 
 ---
 
+## Phase 16: v0.2 - Reference exchange rates (US8)
+
+**Goal**: Help the maker price a fixed order with a BTC/fiat reference rate,
+without adding a daemon, a market-order type, or any change to the escrow.
+
+- [x] T083 [US8] Implement the Yadio rate client, response validation, one-hour cache in the `settings` table, manual refresh, and stale-cache fallback in `arkade-p2p-lite/src/lib/rates/index.ts`.
+- [x] T084 [US8] Add the reference-rate card and "CALCULAR SATS DESDE FIAT" helper to the new-order form, keeping publishing available when the rate is missing. `arkade-p2p-lite/src/app/order/new.tsx`.
+- [x] T085 [US8] Add tests for parsing, conversion, fresh/expired/forced cache, stale fallback, corrupt cache, and the no-network path. `arkade-p2p-lite/test/rates.test.ts` (12 tests).
+- [x] T086 [US8] Document the client-only deviation from Mostro (no `mostro-rates` event, no daemon, no premium) in `spec.md`, `plan.md`, `research.md`, and `data-model.md`.
+- [x] T087 [US8] Bump the app to 0.2.0 and update the quickstart with the rate source and the fixed-price guardrail.
+
+**Checkpoint**: A maker can see a reference rate and fill sats from fiat, and a published order still has the same fixed price, agreement, and escrow.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.
