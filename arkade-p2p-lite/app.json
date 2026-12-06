@@ -2,15 +2,21 @@
   "expo": {
     "name": "Arkade P2P Lite",
     "slug": "arkade-p2p-lite",
-    "version": "0.1.8",
+    "version": "0.1.9",
     "orientation": "portrait",
     "scheme": "arkadep2plite",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
     "android": {
       "package": "com.arkadep2p.lite",
-      "versionCode": 9,
-      "softwareKeyboardLayoutMode": "resize"
+      "versionCode": 10,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B0E11",
+        "monochromeImage": "./assets/adaptive-icon.png"
+      }
     },
     "plugins": [
       "expo-router",
@@ -21,7 +27,15 @@
         }
       ],
       "expo-sqlite",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0E11"
+        }
+      ],
       [
         "expo-build-properties",
         {

@@ -259,6 +259,7 @@ restarting, recover from lost DMs, and keep chat out of Operaciones.
 - [x] T079 [UI] Hide concluded trades from the CHAT inbox and add a TODAS / ACTIVAS / COMPLETADAS / CANCELADAS filter in the top-right corner of Operaciones, defaulting to TODAS. `src/app/messages.tsx`, `src/app/operations.tsx`.
 - [x] T080 [fix] Raise the minimum escrow timeout to 180 seconds after the T048 run showed that 120 seconds leaves no margin to fund and confirm the deposit. `src/constants/network.ts`, `src/lib/settings.ts`, `src/lib/trade/guards.ts`, `arkade-p2p-lite/test/settings.test.ts`.
 - [x] T081 [fix] Show the funding, release, and cancel txids on the trade screen with copy buttons, so T022 txids can be captured from the app and checked in the explorer. `src/app/trade/[id].tsx`.
+- [x] T082 [UI] Add app branding: 1024 px icon, Android adaptive/monochrome icon, and a dark splash screen with the gold exchange mark. `arkade-p2p-lite/assets/`, `arkade-p2p-lite/app.json`.
 
 **Checkpoint**: New offers are created from a bottom-right FAB, the buyer can re-check funding manually, and only live conversations and filtered operations are shown.
 
