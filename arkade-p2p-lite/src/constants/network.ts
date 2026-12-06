@@ -31,6 +31,9 @@ export const ORDER_KIND = 38383;
 export const DM_WRAP_KIND = 1059;
 /** NIP-17: mensaje directo privado dentro del sobre. */
 export const DM_INNER_KIND = 14;
+/** Reputación: evento addressable con d = tradeId, p = evaluado. */
+export const RATING_KIND = 38384;
+export const RATING_TAG = 'arkade-p2p-rating';
 
 export const MIN_SATS = 500;
 export const MAX_PAYMENT_METHOD_LENGTH = 80;

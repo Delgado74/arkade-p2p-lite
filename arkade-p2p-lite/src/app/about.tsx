@@ -54,6 +54,20 @@ export default function AboutScreen() {
       </Card>
 
       <Card>
+        <Text style={styles.heading}>Tasas y reputación</Text>
+        <Muted>
+          La tasa BTC/fiat viene de Yadio y se guarda una hora; solo ayuda a
+          calcular sats. El precio de la orden queda fijo al publicar.
+        </Muted>
+        <Muted>
+          La reputación son valoraciones 1–5 firmadas en Nostr entre las partes
+          de un comercio terminado. Es una señal social: no hay árbitro, las
+          identidades son gratis y no garantiza el pago fiat. Por eso se muestra
+          el número de valoraciones y de contrapartes, no solo la media.
+        </Muted>
+      </Card>
+
+      <Card>
         <Text style={styles.heading}>Red</Text>
         <Text style={styles.mono}>{NETWORK.name}</Text>
         <Text style={styles.mono}>{NETWORK.operatorUrl}</Text>

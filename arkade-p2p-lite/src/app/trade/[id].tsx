@@ -4,6 +4,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import {
   Button,
   Card,
+  Choice,
   ErrorText,
   Field,
   Label,
@@ -38,6 +39,13 @@ import { timeoutView } from '../../lib/escrow/locktime';
 import { shortId } from '../../lib/trade/ids';
 import type { Order } from '../../lib/validation/schemas';
 import { errorMessage } from '../../lib/errors';
+import {
+  hasRatedTrade,
+  markTradeRated,
+  summarizeRatingEvents,
+  type RatingOutcome,
+  type RatingSummary,
+} from '../../lib/reputation';
 
 const STATUS_LABELS: Record<TradeRow['status'], string> = {
   created: 'Invitación creada',
@@ -72,6 +80,23 @@ export default function TradeScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [rated, setRated] = useState(false);
+  const [reputation, setReputation] = useState<RatingSummary | null>(null);
+  const [reputationBusy, setReputationBusy] = useState(false);
+  const [ratingValue, setRatingValue] = useState('');
+  const [ratingBusy, setRatingBusy] = useState(false);
+
+  // Contraparte cuya reputación se muestra: el otro lado del comercio o, si
+  // aún no hay comercio, el maker de una orden ajena.
+  const ratingTarget = wallet
+    ? trade
+      ? trade.satsSellerPubkey === wallet.nostr.pubkey
+        ? trade.fiatBuyerPubkey
+        : trade.satsSellerPubkey
+      : order && order.makerPubkey !== wallet.nostr.pubkey
+        ? order.makerPubkey
+        : null
+    : null;
 
   const tradeId = trade?.id;
   const tradeStatus = trade?.status;
@@ -106,8 +131,10 @@ export default function TradeScreen() {
     setTrade(currentTrade);
     if (currentTrade) {
       setAgreement(await getAgreement(db, currentTrade.id));
+      setRated(await hasRatedTrade(db, currentTrade.id));
     } else {
       setAgreement(null);
+      setRated(false);
     }
   }, [id]);
 
@@ -326,6 +353,29 @@ export default function TradeScreen() {
     );
   };
 
+  const loadReputation = useCallback(async () => {
+    if (!ratingTarget || !nostr) {
+      setReputation(null);
+      return;
+    }
+    setReputationBusy(true);
+    try {
+      const events = await nostr.fetchRatings(ratingTarget);
+      setReputation(summarizeRatingEvents(events, ratingTarget));
+    } catch {
+      // Los relays pueden no responder; la reputación es opcional.
+      setReputation(null);
+    } finally {
+      setReputationBusy(false);
+    }
+  }, [ratingTarget, nostr]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadReputation();
+    }, [loadReputation])
+  );
+
   if (sessionStatus === 'loading') return <Loading />;
   if (sessionStatus === 'locked') {
     return <Redirect href={hasWallet ? '/unlock' : '/welcome'} />;
@@ -361,6 +411,54 @@ export default function TradeScreen() {
     isSeller &&
     (trade?.status === 'funded' || trade?.status === 'fiat_sent') &&
     timeout?.state === 'eligible';
+
+  // Solo se valora un comercio terminal que dejó un txid verificable. Un
+  // comercio cancelado antes de fondear no tiene evidencia y no se valora.
+  const ratingTxid =
+    trade?.fundingTxid ?? trade?.releaseTxid ?? trade?.cancelTxid ?? null;
+  const ratingOutcome: RatingOutcome | null =
+    trade?.status === 'released'
+      ? 'released'
+      : trade?.status === 'refunded'
+        ? 'refunded'
+        : trade?.status === 'cancelled'
+          ? 'cancelled'
+          : null;
+  const canRate = Boolean(
+    trade && terminal && ratingTarget && ratingTxid && ratingOutcome && !rated
+  );
+
+  const onSendRating = async () => {
+    if (!trade || !nostr || !ratingTarget || !ratingTxid || !ratingOutcome) {
+      return;
+    }
+    const value = Number(ratingValue);
+    if (!Number.isInteger(value) || value < 1 || value > 5) {
+      setError('Elige una valoración de 1 a 5.');
+      return;
+    }
+    setRatingBusy(true);
+    setError('');
+    try {
+      await nostr.publishRating({
+        tradeId: trade.id,
+        rateePubkey: ratingTarget,
+        rating: value,
+        role: isSeller ? 'seller' : 'buyer',
+        outcome: ratingOutcome,
+        txid: ratingTxid,
+      });
+      const db = await getExecutor();
+      await markTradeRated(db, trade.id);
+      setRated(true);
+      setRatingValue('');
+      await loadReputation();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setRatingBusy(false);
+    }
+  };
 
   return (
     <Screen header={<AppHeader active="operations" />} footer={<BottomTabs active="operations" />}>
@@ -449,6 +547,59 @@ export default function TradeScreen() {
           <Muted>
             Abre el txid en el explorador de mutinynet para verificar el gasto.
           </Muted>
+        </Card>
+      ) : null}
+
+      {ratingTarget && ratingTarget !== wallet.nostr.pubkey ? (
+        <Card>
+          <Label>Reputación de la contraparte</Label>
+          {reputationBusy ? (
+            <Muted>Cargando valoraciones…</Muted>
+          ) : reputation && reputation.count > 0 ? (
+            <>
+              <Text style={styles.ratingScore}>
+                {reputation.average.toFixed(1)} / 5
+              </Text>
+              <Muted>
+                {reputation.count}{' '}
+                {reputation.count === 1 ? 'valoración' : 'valoraciones'} ·{' '}
+                {reputation.counterparties}{' '}
+                {reputation.counterparties === 1
+                  ? 'contraparte'
+                  : 'contrapartes'}
+              </Muted>
+            </>
+          ) : (
+            <Muted>Sin valoraciones todavía.</Muted>
+          )}
+          <Muted>
+            Orientativa: no sustituye al escrow ni garantiza el pago fiat.
+          </Muted>
+
+          {canRate ? (
+            <>
+              <Label>Valora este comercio (1–5)</Label>
+              <Choice
+                options={[
+                  { value: '1', label: '1' },
+                  { value: '2', label: '2' },
+                  { value: '3', label: '3' },
+                  { value: '4', label: '4' },
+                  { value: '5', label: '5' },
+                ]}
+                value={ratingValue}
+                onChange={setRatingValue}
+              />
+              <Button
+                label={ratingBusy ? 'Enviando…' : 'ENVIAR VALORACIÓN'}
+                variant="secondary"
+                onPress={() => void onSendRating()}
+                disabled={ratingBusy || ratingValue === ''}
+              />
+            </>
+          ) : rated ? (
+            <Muted>Ya valoraste este comercio.</Muted>
+          ) : null}
         </Card>
       ) : null}
 
@@ -620,4 +771,5 @@ const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 14 },
   mono: { color: colors.text, fontSize: 11, lineHeight: 16 },
   warnTitle: { color: colors.danger, fontSize: 15, fontWeight: '700' },
+  ratingScore: { color: colors.text, fontSize: 20, fontWeight: '700' },
 });

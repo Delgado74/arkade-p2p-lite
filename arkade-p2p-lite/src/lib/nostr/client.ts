@@ -9,6 +9,8 @@ import {
   DM_INNER_KIND,
   DM_WRAP_KIND,
   ORDER_KIND,
+  RATING_KIND,
+  RATING_TAG,
 } from '../../constants/network';
 import {
   hex64Schema,
@@ -16,6 +18,7 @@ import {
   type OrderStatus,
 } from '../validation/schemas';
 import { buildOrderEvent } from './orders';
+import { buildRatingEvent, type RatingInput } from '../reputation';
 
 export type OrderEventTemplate = OrderInput & { id: string };
 
@@ -67,6 +70,30 @@ export function createNostrClient(options: {
     /** Publica un evento ya firmado; lo usa el outbox persistente. */
     async publishSigned(event: Event): Promise<void> {
       await publish(event);
+    },
+
+    /** Publica una valoración firmada de la contraparte de un comercio. */
+    async publishRating(input: RatingInput) {
+      ensureOpen();
+      const event = buildRatingEvent(input, options.secretKey);
+      await publish(event);
+      return event;
+    },
+
+    /** Descarga las valoraciones recibidas por una pubkey. */
+    async fetchRatings(pubkey: string): Promise<Event[]> {
+      ensureOpen();
+      hex64Schema.parse(pubkey);
+      return pool.querySync(
+        relays,
+        {
+          kinds: [RATING_KIND],
+          '#p': [pubkey],
+          '#t': [RATING_TAG],
+          limit: 200,
+        },
+        { maxWait: 6_000 }
+      );
     },
 
     /** Suscribe al libro público de arkade-p2p. */

@@ -374,6 +374,41 @@ price when the trade starts, which contradicts the client-only constraint.
 - Block publishing when the rate is missing: rejected; the order is fixed-price
   and does not depend on the rate.
 
+## D16. Optional numeric reputation (v0.3)
+
+**Decision**: Store reputation as signed Nostr events, kind `38384`
+(addressable), with `d = tradeId`, `p = ratee`, `t = arkade-p2p-rating`,
+`role`, `outcome`, an evidence `txid`, and a numeric 1–5 rating in the content.
+Only the two parties of a terminal, funded trade can publish. The client
+verifies the signature and that the event id matches its content, rejects
+self-ratings, deduplicates by `(author, tradeId)` keeping the newest event, and
+shows the average, the count, and the number of distinct counterparties.
+The local database only remembers which trades this device already rated.
+
+**Why Nostr and not SQLite**: a local-only score is lost on reinstall and is
+invisible to other peers. Signed events survive if the user restores the same
+mnemonic, because the Nostr pubkey is the identity anchor. The local database
+is only a cache/marker.
+
+**Threat model and mitigations**:
+
+| Threat | Mitigation in this version | Residual risk |
+|---|---|---|
+| Sybil / fake identities | Require a terminal trade with txid; show distinct counterparties | Keys are free; on testnet evidence is cheap |
+| Forged or tampered events | Verify signature and recompute the event hash against `id` | Compromised rater key can still sign |
+| Self-rating | Reject `event.pubkey === ratee` | Colluding pairs can rate each other |
+| Duplicate or replayed ratings | Addressable `d`, dedupe by `(author, tradeId)` | Same author can rate many trades |
+| Free-text abuse | Content is only `{"rating": n}` | None in-app |
+| Privacy | No amounts, payment method, or text; only pubkeys and txids | Public link between two pubkeys and a trade |
+| Relay inconsistency | Fetch from the configured relay set; ignore invalid events | Different relays may show different totals |
+| Falsa garantía | UI shows count + distinct counterparties and an explicit warning | Users may still over-trust stars |
+| Retaliation | Rating only after the terminal state | Ratings are public immediately; no blind period yet |
+
+**Explicitly not implemented**: comments, weighted scores, reputation-gated
+orders, moderation, and Sybil-resistant proofs. Those would need a daemon, a
+central service, or a much larger protocol and are out of scope for a teaching
+client.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.

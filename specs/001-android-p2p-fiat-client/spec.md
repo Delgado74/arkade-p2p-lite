@@ -177,6 +177,34 @@ blocked and confirm the form still publishes at a fixed price.
 4. **Given** a published order, **Then** the rate is not part of the order or
    the escrow agreement, and the price does not change with the market.
 
+### User Story 9 - Optional numeric reputation (Priority: P9, v0.3)
+
+Both parties of a finished trade can leave a single 1–5 rating for the other
+side, so future peers see a small, verifiable track record without a central
+server.
+
+**Why this priority**: It adds a useful social signal to a client-only market,
+but it must not be confused with an escrow guarantee.
+
+**Independent Test**: Complete a trade on two devices, rate the counterparty on
+each side, reopen the trade, and confirm the aggregate shows the average,
+number of ratings, and number of distinct counterparties. Reinstall and restore
+the same seed, then confirm the ratings are fetched again from relays.
+
+**Acceptance Scenarios**:
+
+1. **Given** a terminal trade with an escrow txid, **When** a party opens the
+   trade, **Then** the app offers an optional 1–5 rating and sends it only after
+   confirmation.
+2. **Given** two ratings for a pubkey, **Then** the app shows the average, the
+   count, and the number of distinct counterparties, never only a star score.
+3. **Given** a tampered, self-authored, duplicate, or malformed rating event,
+   **Then** the app ignores it.
+4. **Given** a trade without a txid (cancelled before funding), **Then** the app
+   does not offer a rating.
+5. **Then** the rating never changes the order, the agreement, the escrow, or a
+   trade state, and the UI warns that it is not a guarantee.
+
 ---
 
 ### Edge Cases
@@ -300,6 +328,20 @@ blocked and confirm the form still publishes at a fixed price.
   scope for this client-only version.
 - **FR-034**: The app MUST validate rate responses, ignore non-positive or
   malformed values, and surface a friendly error when no usable rate exists.
+- **FR-035**: The app MUST allow each party of a terminal trade with an escrow
+  txid to publish at most one optional 1–5 rating for the counterparty.
+- **FR-036**: Ratings MUST be Nostr events of a dedicated kind, addressable by
+  trade id, tagged with the ratee and evidence txid. The app MUST reject
+  self-ratings, events not signed by the rater, events whose id does not match
+  their content, wrong kinds, missing tags, and values outside 1–5.
+- **FR-037**: The app MUST deduplicate ratings by rater and trade, keep the
+  newest, and display the average, the total, and the number of distinct
+  counterparties.
+- **FR-038**: Ratings MUST contain no free text, amounts, payment method, or
+  personal data. The local database only remembers which trades this device
+  already rated.
+- **FR-039**: Reputation MUST be informational: it MUST NOT alter orders,
+  agreements, escrow parameters, trade states, or funding decisions.
 
 ### Key Entities
 
@@ -347,6 +389,9 @@ blocked and confirm the form still publishes at a fixed price.
 - **SC-010**: The reference-rate helper never changes the escrow address,
   program hash, agreement, or published price, and publishing still works with
   the network blocked and no cached rate.
+- **SC-011**: A rating published by one party is visible to another device after
+  restoring the same seed, while tampered and self-authored ratings are
+  ignored, and no rating changes the escrow or trade state.
 
 ## Assumptions
 
@@ -372,6 +417,9 @@ blocked and confirm the form still publishes at a fixed price.
   one-hour cache) for pricing help only. There is no daemon, no premium, no
   market-rate order type, and no Nostr rate event signed by a trusted instance
   in this client-only build; orders remain fixed-price.
+- v0.3 adds optional numeric reputation as signed Nostr events. It is a social
+  signal, not a guarantee: identities are free, relays can differ, and the
+  escrow remains the only enforcement mechanism.
 - The timeout is a configurable absolute Unix timestamp; the default is 30
   minutes for the educational build. The app validates the minimum accepted by
   the operator.

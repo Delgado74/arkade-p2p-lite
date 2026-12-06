@@ -48,6 +48,8 @@ Required keys:
   timeout, order expiry, optional lock, fixed 10-minute auto-lock)
 - `rates.cache.v1` (JSON `{ fetchedAt: number; rates: Record<string, number> }`,
   the last Yadio BTC/fiat map; fresh for one hour)
+- `ratings.mine.v1` (JSON array of trade ids already rated by this device; it
+  only prevents asking twice and is rebuilt if the app is reinstalled)
 
 The rate cache is informational and is never part of an order, agreement, or
 escrow. A corrupt or expired entry is ignored and refetched.

@@ -116,6 +116,10 @@ missing, stop and fix the build.
 - v0.2: a BTC/fiat reference rate from Yadio with a one-hour local cache,
   manual refresh, stale fallback, and a "CALCULAR SATS DESDE FIAT" helper. It
   is informational only; orders stay fixed-price.
+- v0.3: optional 1–5 reputation between the parties of a terminal trade,
+  published as signed Nostr events with an evidence txid. The trade screen
+  shows the average, count, and distinct counterparties, with a warning that it
+  is not an escrow guarantee.
 
 ### Validation record
 
@@ -203,6 +207,7 @@ recovered the escrow and both devices showed `refunded`. Cancel txid:
 | Funding not detected | Wait for the output; verify the amount and address. |
 | Cancel disabled | `timeoutAt` has not been reached; check the countdown. |
 | Reference rate unavailable | Check connectivity or press ACTUALIZAR TASA in the order form; publishing still works at a fixed price. |
+| Reputation does not appear | The rating is fetched from relays; check connectivity and that the trade is terminal with a txid. |
 | Release fails | Check the seller's attestation, the emulator URL, and the contract output. |
 | Mainnet warning | The build is misconfigured; do not proceed. |
 

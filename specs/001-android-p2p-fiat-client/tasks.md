@@ -280,6 +280,22 @@ without adding a daemon, a market-order type, or any change to the escrow.
 
 ---
 
+## Phase 17: v0.3 - Optional numeric reputation (US9)
+
+**Goal**: Let the two parties of a finished trade leave one signed 1–5 rating,
+with evidence and a minimal display, without pretending it replaces the escrow.
+
+- [x] T088 [US9] Implement the rating event contract, signature/hash verification, self-rating rejection, dedupe, summary, and local rated-trade marker in `arkade-p2p-lite/src/lib/reputation/index.ts`.
+- [x] T089 [US9] Add `publishRating` and `fetchRatings` to the Nostr client with a dedicated kind and tag filters. `arkade-p2p-lite/src/lib/nostr/client.ts`, `arkade-p2p-lite/src/constants/network.ts`.
+- [x] T090 [US9] Show the counterparty summary (average, count, distinct counterparties, warning) and offer a one-time 1–5 rating after a terminal trade with a txid. `arkade-p2p-lite/src/app/trade/[id].tsx`.
+- [x] T091 [US9] Add tests for event construction, tampering, self-rating, dedupe, summary, and the local marker. `arkade-p2p-lite/test/reputation.test.ts` (7 tests).
+- [x] T092 [US9] Document the reputation threat model and mitigations in `spec.md`, `plan.md`, `research.md`, and `data-model.md`; bump to 0.3.0.
+- [x] T093 [US9] Explain rates and reputation, including the "not a guarantee" warning, in Acerca de. `arkade-p2p-lite/src/app/about.tsx`.
+
+**Checkpoint**: Each party can rate the other once, the aggregate appears on the trade screen, tampered events are ignored, and no escrow or trade state changes.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.
