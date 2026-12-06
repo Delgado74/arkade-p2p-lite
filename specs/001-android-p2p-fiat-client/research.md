@@ -273,6 +273,33 @@ exit delay, and operator keys so both peers derive the same contract address.
 **Rationale**: This prevents accidental real-funds use and keeps the teaching
 app portable across operators.
 
+**Validated against the live mutinynet operator (2026-12-05)**:
+
+| Field | Value |
+|---|---|
+| operator / indexer | `https://mutinynet.arkade.sh` |
+| emulator | `https://emulator.mutinynet.arkade.sh` |
+| Esplora | `https://mempool.mutinynet.arkade.sh/api` |
+| network / HRP | `mutinynet` / `tark` |
+| server key | `301078808e4f7bc0dadfe29e34b1df8eaf0108ef06b1722274075ebc107a127a` |
+| emulator key | `03f823b9b2febc81f4af967e77aed2f541cbd3397c6d8f5a72e32eb7b471af889a` |
+| unilateral exit delay | `2048` seconds |
+| dust | `330` sats |
+| tx fee rate | `0` |
+| intent fee | `offchainInput`: 0.2% when `expiry - now() > 518656`, otherwise 0 |
+| program hash | `9cdf7fa6f111591e3b50db15a3d7adf64966db444cf52b7baabc490f788ae343` |
+
+End-to-end runs on the same date produced these Arkade txids (offchain
+virtual transactions, so the Esplora endpoint returns 404 by design):
+
+- funding: `4605731b485fbafed5cf8d98003d6b6fbe0263704154127f97b0bc90956953a4`
+- release: `118c34004dec5872925aad6bf82bfa19eb3f0fa7a5178cb1fa97fceafd11905f`
+- cancel: `dd9a0e43cccb70122ee6479ed638c36b13a6404db4c90c6b3c643b66e1eba673`
+
+The emulator accepts absolute timeouts shorter than 180 seconds, but 120
+seconds left no margin to fund and confirm the deposit. The app therefore
+enforces a 180-second minimum.
+
 ## D13. Contract compilation
 
 **Decision**: Keep `contracts/escrow.ark` as the source of truth, copied

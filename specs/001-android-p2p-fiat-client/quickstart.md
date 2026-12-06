@@ -125,8 +125,9 @@ missing, stop and fix the build.
 - **2026-12-05**: live operator query confirmed `unilateralExitDelay = 2048`,
   program hash `9cdf7fa6...ae343`, server/emulator keys, dust 330 sats, and the
   intent fee formula. It matched the committed constants, so no endpoint change
-  was needed. This closes T023; T022 still needs the minimum timeout and the
-  funding/release txids pasted here.
+  was needed. Together with the two-device txids, this closes T022 and T023.
+  Arkade txids: funding `4605731b…956953a4`, release `118c3400…fd11905f`,
+  cancel `dd9a0e43…e1eba673` (virtual transactions; Esplora returns 404).
 - **2026-12-05**: the cancel-after-timeout run (T048) was executed with a
   180-second escrow timeout. Both devices showed `refunded`. The seller cancelled after `timeoutAt`, both
   devices showed `refunded`, and the cancel txid is
