@@ -56,11 +56,18 @@ El build del APK no requiere instalar Android, Java ni Gradle en local.
 
 ## Estado
 
-v0.3. Implementadas US1–US9: creación/importación de billetera, libro de
+v0.3.1. Implementadas US1–US9: creación/importación de billetera, libro de
 órdenes NIP-69, toma y términos, fondeo verificado, aviso de pago fiat,
 liberación, timeout/cancel, recuperación con outbox persistente, tasas de
 referencia BTC/fiat con caché de una hora, y reputación numérica opcional
 (1–5) firmada en Nostr.
+
+v0.3.1 añade la **clave pública Arkade con huella** en Cuenta: es el valor que
+un árbitro publica en su atestación y el que un comprador compara con la lista
+curada. El spike de arbitraje 1-de-3 (ramas `resolve` por árbitro, validado en
+mutinynet) está documentado en `research.md` (D17) y en
+`arkade-p2p-lite/contracts/spike/README.md`; todavía no forma parte del flujo
+de la app.
 
 Validado en mutinynet con dos dispositivos: liberación (`complete`), cancelación
 tras el timeout, reinicio de la app y captura de txids. La tasa es solo
