@@ -311,7 +311,7 @@ without giving the arbiter a refund branch.
 - [x] T100 [spike] Validate `cancel` on the new program (past timeout returns the sats to the seller) and record the txid. `0d331225…b7ed` → `3d84b31b…066d`, 2026-12-07.
 - [x] T101 [spike] Show the Arkade public key and its short fingerprint on the account screen, and document the arbiter identity model. `arkade-p2p-lite/src/app/account.tsx`, `src/lib/identity/format.ts`, D18.
 - [ ] T102 [spike] Measure the address size and the resolution cost for 3 and 5 branches.
-- [ ] T103 [v0.4] Add arbiter mode (dispute inbox gated by the curated list) and publish the attestation from the account screen.
+- [ ] T103 [v0.4] Add arbiter mode (dispute inbox gated by the curated list) and publish the attestation from the account screen. Prerequisite for T106/T108: the three demo arbiters need a real attestation before the list can point at them.
 
 **Checkpoint**: One arbiter of the panel can release a funded escrow on mutinynet, the seller can still recover after the timeout, and the compile matrix is stable.
 
