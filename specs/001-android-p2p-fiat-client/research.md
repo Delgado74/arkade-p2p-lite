@@ -492,6 +492,53 @@ the attestation publication, the curated list format, and the v0.4 migration of
 `agreement.ts`/`release.ts`. Production changes must bump `programHash`,
 `runtimeProgramHash`, and the agreement fields together.
 
+## D18. Arbiter identity and key visibility (v0.4)
+
+**Decision**: There is no arbiter account, role flag, or second identity type.
+Every installation derives **one** identity from its mnemonic: the Nostr key at
+`m/44'/1237'/0'/0/0` (NIP-06) and the Arkade key from the SDK's
+`MnemonicIdentity`. An arbiter is a user whose npub is on the curated list and
+whose Arkade pubkey is bound to it by a signed attestation. The role is
+therefore **derived from public data at runtime**, never stored on the device:
+if the npub appears on the list, the app shows the dispute inbox; if it is
+removed, the inbox disappears without an update.
+
+**Key visibility**: the account screen now shows the Arkade public key next to
+the seed, the Arkade address, and the npub, with a short fingerprint
+(`src/lib/identity/format.ts`, `shortKey`). This is the value the arbiter needs
+to publish its attestation and the value a taker compares against the curated
+list. It is a public key: displaying it does not weaken anything, and it cannot
+move sats. The private key never leaves the device and is never displayed.
+
+**Why the panel is denormalized**: orders and the agreement carry the three
+npubs and the three Arkade keys explicitly, so verification does not depend on
+the list state at take time. The list is discovery and curation, not an on-chain
+registry. A taker verifies each attestation against the key in the order; the
+list only constrains the maker so it cannot nominate keys nobody vouches for.
+
+**Bootstrap**: the APK ships the maintainer's npub plus a fallback list of three
+arbiters, so the first run works without network and the community can rotate
+members by publishing a newer signed list. The list is monotonic in `version`
+to reject rollbacks, cached as last-good, and never authoritative over the
+escrow keys themselves.
+
+**Rotating keys and role hygiene**: an arbiter that loses or rotates its Arkade
+key publishes a new attestation (the event is addressed by `d = arkadePubkey`,
+so old attestations remain verifiable for open escrows). Because the arbiter
+only signs messages and needs no funds, the recommendation is to use a
+**dedicated mnemonic** (separate device or profile) for the arbiter role. That
+keeps a compromised arbiter key away from the user's wallet and avoids linking
+their disputes to their own trades. The app already supports create/restore, so
+this needs no code.
+
+**Optional hardening**: the seed is revealed on the account screen with a
+single button. Requiring the passphrase again before revealing it would be a
+reasonable v0.4 improvement; it is not part of this change.
+
+**Open for D19**: the attestation event fields, the signed list format, dispute
+DMs (NIP-17), attachments, and how the arbiter verifies that the escrow is
+funded before accepting a dispute.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.

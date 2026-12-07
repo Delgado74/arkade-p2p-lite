@@ -13,6 +13,7 @@ import {
 } from '../components/ui';
 import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { CopyRow } from '../components/CopyRow';
+import { shortKey } from '../lib/identity/format';
 import { useSession } from '../lib/session/SessionProvider';
 
 export default function AccountScreen() {
@@ -77,6 +78,18 @@ export default function AccountScreen() {
           value={wallet?.nostr.pubkey ?? ''}
           hint="Identidad pública en el libro de órdenes."
         />
+      </Card>
+
+      <Card>
+        <CopyRow
+          label="Clave pública Arkade"
+          value={wallet?.arkadePubkey ?? ''}
+          hint="Es pública: identifica tu clave en el panel de árbitros y en el escrow. No permite gastar sats."
+        />
+        <Muted>
+          Huella: {shortKey(wallet?.arkadePubkey ?? '')} · compárala con la lista
+          curada antes de aceptar un panel.
+        </Muted>
       </Card>
 
       <Button

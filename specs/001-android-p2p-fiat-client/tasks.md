@@ -309,7 +309,9 @@ without giving the arbiter a refund branch.
 - [x] T098 [spike] Validate on mutinynet that a single arbiter signature resolves the escrow and pays the buyer. Funding `5a7528cb…68126`, resolve `e1ab51fb…317a`, 2026-12-07.
 - [x] T099 [spike] Record the decision, the rejected "Asset as Contract ID" design, the threat model, and the replay caveat in `research.md` (D17).
 - [x] T100 [spike] Validate `cancel` on the new program (past timeout returns the sats to the seller) and record the txid. `0d331225…b7ed` → `3d84b31b…066d`, 2026-12-07.
-- [ ] T101 [spike] Measure the address size and the resolution cost for 3 and 5 branches.
+- [x] T101 [spike] Show the Arkade public key and its short fingerprint on the account screen, and document the arbiter identity model. `arkade-p2p-lite/src/app/account.tsx`, `src/lib/identity/format.ts`, D18.
+- [ ] T102 [spike] Measure the address size and the resolution cost for 3 and 5 branches.
+- [ ] T103 [v0.4] Add arbiter mode (dispute inbox gated by the curated list) and publish the attestation from the account screen.
 
 **Checkpoint**: One arbiter of the panel can release a funded escrow on mutinynet, the seller can still recover after the timeout, and the compile matrix is stable.
 
