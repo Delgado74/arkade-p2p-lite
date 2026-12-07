@@ -1,0 +1,549 @@
+{
+  "version": 1,
+  "name": "ArbiterEscrow",
+  "params": [
+    {
+      "name": "partyAPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "partyBPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "oraclePk",
+      "type": "pubkey"
+    },
+    {
+      "name": "arbiterAnaPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "arbiterBraulioPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "arbiterCarmenPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "oracleMessageHash",
+      "type": "bytes32"
+    },
+    {
+      "name": "resolveMessageHash",
+      "type": "bytes32"
+    },
+    {
+      "name": "partyAScript.program",
+      "type": "bytes"
+    },
+    {
+      "name": "partyAScript.version",
+      "type": "int"
+    },
+    {
+      "name": "partyBScript.program",
+      "type": "bytes"
+    },
+    {
+      "name": "partyBScript.version",
+      "type": "int"
+    },
+    {
+      "name": "amount",
+      "type": "int"
+    },
+    {
+      "name": "timeoutAt",
+      "type": "int"
+    },
+    {
+      "name": "exit",
+      "type": "int"
+    },
+    {
+      "name": "server",
+      "type": "pubkey"
+    }
+  ],
+  "functions": {
+    "complete": {
+      "group": "complete",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "complete",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "$amount",
+          "OVER",
+          "SIZE",
+          {
+            "$bigint": "32"
+          },
+          "EQUALVERIFY",
+          "DROP",
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "OVER",
+          "SHA256",
+          "$oracleMessageHash",
+          "EQUALVERIFY",
+          "ROT",
+          "$oraclePk",
+          "OP_3",
+          "ROLL",
+          "SWAP",
+          "CHECKSIGFROMSTACK",
+          "VERIFY",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "2DUP",
+          "SWAP",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          "OVER",
+          "SUB",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "ROT",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyBScript.version",
+          "$partyBScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "DUP",
+          {
+            "$bigint": "330"
+          },
+          "GREATERTHAN",
+          "IF",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTVALUE",
+          "OVER",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyAScript.version",
+          "$partyAScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "ENDIF",
+          "OP_1",
+          "NIP"
+        ],
+        "inputs": [
+          {
+            "name": "oracleMsg",
+            "type": "bytes32"
+          },
+          {
+            "name": "oracleSig",
+            "type": "signature"
+          }
+        ],
+        "witness": [
+          "oracleSig",
+          "oracleMsg"
+        ]
+      }
+    },
+    "resolveAna": {
+      "group": "resolveAna",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "resolveAna",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "$amount",
+          "OVER",
+          "SIZE",
+          {
+            "$bigint": "32"
+          },
+          "EQUALVERIFY",
+          "DROP",
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "OVER",
+          "SHA256",
+          "$resolveMessageHash",
+          "EQUALVERIFY",
+          "ROT",
+          "$arbiterAnaPk",
+          "OP_3",
+          "ROLL",
+          "SWAP",
+          "CHECKSIGFROMSTACK",
+          "VERIFY",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "2DUP",
+          "SWAP",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          "OVER",
+          "SUB",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "ROT",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyBScript.version",
+          "$partyBScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "DUP",
+          {
+            "$bigint": "330"
+          },
+          "GREATERTHAN",
+          "IF",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTVALUE",
+          "OVER",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyAScript.version",
+          "$partyAScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "ENDIF",
+          "OP_1",
+          "NIP"
+        ],
+        "inputs": [
+          {
+            "name": "oracleMsg",
+            "type": "bytes32"
+          },
+          {
+            "name": "arbiterSig",
+            "type": "signature"
+          }
+        ],
+        "witness": [
+          "arbiterSig",
+          "oracleMsg"
+        ]
+      }
+    },
+    "resolveBraulio": {
+      "group": "resolveBraulio",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "resolveBraulio",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "$amount",
+          "OVER",
+          "SIZE",
+          {
+            "$bigint": "32"
+          },
+          "EQUALVERIFY",
+          "DROP",
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "OVER",
+          "SHA256",
+          "$resolveMessageHash",
+          "EQUALVERIFY",
+          "ROT",
+          "$arbiterBraulioPk",
+          "OP_3",
+          "ROLL",
+          "SWAP",
+          "CHECKSIGFROMSTACK",
+          "VERIFY",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "2DUP",
+          "SWAP",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          "OVER",
+          "SUB",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "ROT",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyBScript.version",
+          "$partyBScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "DUP",
+          {
+            "$bigint": "330"
+          },
+          "GREATERTHAN",
+          "IF",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTVALUE",
+          "OVER",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyAScript.version",
+          "$partyAScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "ENDIF",
+          "OP_1",
+          "NIP"
+        ],
+        "inputs": [
+          {
+            "name": "oracleMsg",
+            "type": "bytes32"
+          },
+          {
+            "name": "arbiterSig",
+            "type": "signature"
+          }
+        ],
+        "witness": [
+          "arbiterSig",
+          "oracleMsg"
+        ]
+      }
+    },
+    "resolveCarmen": {
+      "group": "resolveCarmen",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "resolveCarmen",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "$amount",
+          "OVER",
+          "SIZE",
+          {
+            "$bigint": "32"
+          },
+          "EQUALVERIFY",
+          "DROP",
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "OVER",
+          "SHA256",
+          "$resolveMessageHash",
+          "EQUALVERIFY",
+          "ROT",
+          "$arbiterCarmenPk",
+          "OP_3",
+          "ROLL",
+          "SWAP",
+          "CHECKSIGFROMSTACK",
+          "VERIFY",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "2DUP",
+          "SWAP",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          "OVER",
+          "SUB",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "ROT",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyBScript.version",
+          "$partyBScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "DUP",
+          {
+            "$bigint": "330"
+          },
+          "GREATERTHAN",
+          "IF",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTVALUE",
+          "OVER",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyAScript.version",
+          "$partyAScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "ENDIF",
+          "OP_1",
+          "NIP"
+        ],
+        "inputs": [
+          {
+            "name": "oracleMsg",
+            "type": "bytes32"
+          },
+          {
+            "name": "arbiterSig",
+            "type": "signature"
+          }
+        ],
+        "witness": [
+          "arbiterSig",
+          "oracleMsg"
+        ]
+      }
+    },
+    "cancel": {
+      "group": "cancel",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "cancel",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "$timeoutAt",
+          "CHECKTIME",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyAScript.version",
+          "$partyAScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "OP_1"
+        ],
+        "witness": []
+      }
+    },
+    "unilateral": {
+      "group": "unilateral",
+      "tapscript": {
+        "signers": [
+          "$partyAPk",
+          "$partyBPk"
+        ],
+        "csv": {
+          "type": "sequence",
+          "value": "$exit"
+        },
+        "signatures": [
+          {
+            "name": "partyASig",
+            "type": "signature"
+          },
+          {
+            "name": "partyBSig",
+            "type": "signature"
+          }
+        ]
+      }
+    }
+  }
+}

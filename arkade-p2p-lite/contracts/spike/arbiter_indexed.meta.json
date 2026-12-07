@@ -1,0 +1,8 @@
+{
+  "format": "arkade-program-json-v1",
+  "contractName": "ArbiterIndexed",
+  "artifactFingerprint": "sha256:3b0ef5d08a0bc2f0ca780e92a801340ebce94cc51effe21d13eab8e06d487551",
+  "sourceSha256": "f0fd9f1f78e28cbcc25688613f35874d4779a17261200d1c8e777962a99dfa59",
+  "programHash": "17ea365c59dacdf6ee3b5dd81f68d0e43b989155f169f2f2c510554bd25a06a7",
+  "runtimeProgramHash": "91094fc31e9779cedeb41fcf3b04b837698280930e0588d5a1d111a710414672"
+}

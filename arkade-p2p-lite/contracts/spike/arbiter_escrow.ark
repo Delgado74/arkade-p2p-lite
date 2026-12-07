@@ -1,0 +1,130 @@
+pragma arkade ^0.1.0;
+
+// SPIKE - NO USAR CON FONDOS REALES.
+//
+// Variante de escrow con árbitro para responder tres preguntas antes de tocar
+// el contrato de producción:
+//
+//   1. ¿arkadec acepta varias ramas covenant con claves distintas y las mismas
+//      restricciones de output? (resolveAna / resolveBraulio / resolveCarmen)
+//   2. ¿El emulador acepta una de esas ramas cuando firma un solo árbitro?
+//   3. ¿Se puede atar la firma al comercio para que no se reutilice?
+//
+// Supuesto de producto: los árbitros son miembros CONOCIDOS de la comunidad y
+// sus pubkeys se conocen de antemano. Por eso el escrow puede fijar el panel
+// (1-de-3 aquí) sin descubrimiento ni migración: basta con que uno del panel
+// firme. La app trae la lista curada con su binding npub <-> arkadePk.
+//
+// Diseño deliberadamente asimétrico: TODAS las ramas de árbitro liberan al
+// comprador. El reembolso al vendedor sigue siendo `cancel` tras timeoutAt,
+// así que no hay dos direcciones posibles ni carrera de decisiones.
+//
+// `complete` (vendedor) y `cancel` (timeout) se conservan idénticos en forma al
+// escrow de producción para que el delta sea solo la capa de arbitraje.
+
+contract ArbiterEscrow(
+  // Vendedor de sats: fondea y puede liberar en el camino feliz.
+  pubkey partyAPk,
+  // Comprador de fiat: recibe en complete y en cualquier resolve.
+  pubkey partyBPk,
+  // Oráculo del camino feliz: la clave Arkade del vendedor.
+  pubkey oraclePk,
+  // Árbitros: basta la firma de UNO para resolver una disputa (1-de-3).
+  pubkey arbiterAnaPk,
+  pubkey arbiterBraulioPk,
+  pubkey arbiterCarmenPk,
+  // sha256(sha256("arkade-p2p:release:<tradeId>"))
+  bytes32 oracleMessageHash,
+  // sha256(sha256("arkade-p2p:resolve:<tradeId>"))
+  bytes32 resolveMessageHash,
+  ScriptPubKey partyAScript,
+  ScriptPubKey partyBScript,
+  int amount,
+  int timeoutAt,
+  int exit
+) {
+  const int DUST = 330;
+
+  function complete(bytes32 oracleMsg, signature oracleSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == oracleMessageHash, "unexpected attestation");
+    require(checkSigFromStack(oracleSig, oraclePk, oracleMsg), "invalid oracle signature");
+
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > DUST) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  // --- Arbitraje: una rama por árbitro, misma decisión (liberar al comprador).
+
+  function resolveAna(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiterAnaPk, oracleMsg), "invalid Ana signature");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolveBraulio(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiterBraulioPk, oracleMsg), "invalid Braulio signature");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolveCarmen(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiterCarmenPk, oracleMsg), "invalid Carmen signature");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function cancel() {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(checkTime(timeoutAt), "timeout not reached");
+    require(tx.outputs[0].value >= tx.input.current.value, "party A underpaid");
+    require(tx.outputs[0].script == partyAScript, "output 0 not party A");
+  }
+
+  function unilateral(signature partyASig, signature partyBSig) tapscript {
+    require(older(exit));
+    require(checkMultisig([partyAPk, partyBPk], [partyASig, partyBSig]));
+  }
+}

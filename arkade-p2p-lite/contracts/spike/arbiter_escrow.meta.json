@@ -1,0 +1,8 @@
+{
+  "format": "arkade-program-json-v1",
+  "contractName": "ArbiterEscrow",
+  "artifactFingerprint": "sha256:39a3a3aa8f2cdb584be3cead9a231e0b3023712ddc5c16a82cd7f28086bfea99",
+  "sourceSha256": "9b3b127c36154acf0433c3166d746b109be8a9975ef3f81a709910d0e2474b81",
+  "programHash": "29690bf1f560a5a87f1b03aedbba3c8d16786fb4bc30f2a3fd5b14a361c37b66",
+  "runtimeProgramHash": "41def0836a9ecf067303538150afa7419e154a350104d0ab22959ec94c0c78bf"
+}

@@ -409,6 +409,89 @@ orders, moderation, and Sybil-resistant proofs. Those would need a daemon, a
 central service, or a much larger protocol and are out of scope for a teaching
 client.
 
+## D17. Arbitration with a known panel (v0.4 spike)
+
+**Decision**: A disputed escrow is resolved by **one of N known arbiters** whose
+Arkade pubkeys are fixed in the contract at creation. Each arbiter gets its own
+covenant branch (`resolve<Name>`) with the **same** decision: pay the buyer.
+There is no arbiter refund branch; the seller keeps the existing timeout
+`cancel`. The panel is curated off-chain (each arbiter has a published
+`arkade-p2p:arbiter:<nostrPubkey>` attestation binding its npub to its Arkade
+key), so membership is a social choice, not an on-chain registry. Rotation
+happens **between trades** by versioning the curated list; an open escrow keeps
+its panel.
+
+**Why a panel and not one arbiter**: the user's requirement is that a dispute
+does not depend on one specific person being online. With 1-of-N, any single
+member can resolve, so availability improves while the decision stays unique
+because every branch releases to the same destination.
+
+**Why not "Asset as Contract ID" (`assetId` + `migrate`, 1-de-3)**: that pattern
+exists to make a **reusable fact** rotatable without changing consumers (prices,
+`MedianBtcUsdOracle`). An arbiter authorization is a **one-shot decision tied to
+a trade**, so the pattern breaks the binding: a signature over an identity
+output is not tied to the `tradeId`, and one identity coin can be spent once per
+Arkade transaction, serializing every dispute behind a single global UTXO. It
+also reintroduces the keys into the escrow if the escrow must verify a signer,
+and its `migrate` cannot run in the same transaction as a resolution
+(`tx.numInputs == 1`). Recorded so it is not reintroduced.
+
+**Why not `checkMultisig(..., 1)`**: the compiler requires the signature array
+to have exactly as many elements as the key array, so a 1-of-3 cannot pass one
+signature. Measured with `@arkade-os/compiler` 0.1.1:
+
+| Variant | Compiles | Error / result |
+|---|---|---|
+| 1-of-3, one branch per arbiter | yes | 6 functions: `complete`, `cancel`, `unilateral`, 3 × `resolve*` |
+| 1-of-5, one branch per arbiter | yes | the panel scales |
+| `pubkey[3]` + spender-chosen `signerIndex` | yes | works, but the index is chosen by the spender: less auditable, no benefit |
+| `checkMultisig([a,b,c], [sig], 1)` | no | `checkMultisig operand has 1 elements, expected 3` |
+| `checkMultisig([a,b,c], signature[2], 2)` | no | `expected 'signature[3]'` |
+
+**Message domain**: `resolveMessageHash = sha256(sha256("arkade-p2p:resolve:" +
+tradeId))`, separate from `arkade-p2p:release:<tradeId>`, so a release
+attestation can never satisfy a resolve branch or vice versa. The contract
+stores the double hash, like the existing release path.
+
+**Network validation (mutinynet, 2026-12-07)**: with disposable keys and
+10,000 sats, the seller funded the contract and **Braulio alone** resolved it.
+`fundingTxid 5a7528cb…68126`, `resolveTxid e1ab51fb…317a`,
+`programHash 29690bf1…7b66`. The buyer received the sats and the escrow was
+left with no outputs (`status`: `escrowUtxos: []`, buyer 10,000, seller 0).
+This confirms that the emulator accepts a single-signature
+covenant branch chosen among several, which was the open question.
+
+**Cancel validation (same day, second escrow)**: with `timeoutAt` already in
+the past, the seller funded
+`0d331225…b7ed` and `cancel` returned the 10,000 sats to the seller without any
+signature (`cancelTxid 3d84b31b…066d`; final `status`: escrow empty, seller
+10,000, buyer 0). The operator accepts funding a contract whose timeout has
+already elapsed, so the seller's exit is available immediately. This closes the
+three paths: `complete` (v0.1), `resolve` (any one arbiter), and `cancel`
+(timeout).
+
+**Threat model**:
+
+| Threat | Handling | Residual risk |
+|---|---|---|
+| One arbiter decides alone | Accepted by design: 1-of-N improves liveness | A malicious arbiter can release to the buyer; the seller's recourse is the timeout |
+| Two arbiters sign different decisions | Impossible: all branches only pay the buyer | — |
+| Race between two valid resolutions | Harmless: same destination; the second finds nothing to spend | — |
+| Arbiter offline | Another panel member signs; worst case the seller waits for `cancel` | A buyer who already paid fiat depends on at least one arbiter responding |
+| Compromised arbiter key | Removed from the curated list for **new** trades | Open escrows keep the compromised key until `cancel`/`unilateral` |
+| Fake arbiter identity | The app only accepts keys with a valid npub↔Arkade attestation from the curated list | Attestation proves control of the npub, not honesty |
+| Signature replay | Outputs are fixed by the covenant, so replay can only force the same release to that escrow's buyer. The digest is bound to `tradeId`, not to the escrow address | Two escrows created with the same `tradeId` would share an authorization; v0.4 should bind `tradeId` + both party keys + amount |
+| Dispute silence | `resolve` is pushed by the arbiter when its app is open; there is no push without a daemon | An offline arbiter may not see the dispute promptly |
+
+**Costs**: each branch adds script size to the address, and every resolution is
+one covenant spend with the same fee profile as `complete`. Five branches
+compile but were not measured against the practical address/PSBT limits.
+
+**Out of scope for the spike**: the app UI, the dispute DM exchange (NIP-17),
+the attestation publication, the curated list format, and the v0.4 migration of
+`agreement.ts`/`release.ts`. Production changes must bump `programHash`,
+`runtimeProgramHash`, and the agreement fields together.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.

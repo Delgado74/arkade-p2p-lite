@@ -296,6 +296,25 @@ with evidence and a minimal display, without pretending it replaces the escrow.
 
 ---
 
+## Phase 18: v0.4 spike - Arbitration with a known panel
+
+**Goal**: Prove that a disputed escrow can be resolved by any one of several
+known arbiters, without an asset registry, a daemon, or a central service, and
+without giving the arbiter a refund branch.
+
+- [x] T094 [spike] Write the candidate contracts: 1-of-3 and 1-of-5 with one branch per arbiter, plus the `pubkey[3]` and threshold-multisig variants for comparison. `arkade-p2p-lite/contracts/spike/*.ark`.
+- [x] T095 [spike] Add a compile matrix that fails on unexpected outcomes and writes the committed program/meta artifacts. `arkade-p2p-lite/scripts/compile-spike.mjs`.
+- [x] T096 [spike] Add a stateless mutinynet runner with `address`, `balance`, `status`, `fund`, `complete`, `resolve`, and `cancel`. `arkade-p2p-lite/scripts/spike-arbiter.mjs`.
+- [x] T097 [spike] Guard the artifacts and document the compile findings (separate branches; `checkMultisig` needs one signature per key). `arkade-p2p-lite/test/arbiter-spike.test.ts`.
+- [x] T098 [spike] Validate on mutinynet that a single arbiter signature resolves the escrow and pays the buyer. Funding `5a7528cb…68126`, resolve `e1ab51fb…317a`, 2026-12-07.
+- [x] T099 [spike] Record the decision, the rejected "Asset as Contract ID" design, the threat model, and the replay caveat in `research.md` (D17).
+- [x] T100 [spike] Validate `cancel` on the new program (past timeout returns the sats to the seller) and record the txid. `0d331225…b7ed` → `3d84b31b…066d`, 2026-12-07.
+- [ ] T101 [spike] Measure the address size and the resolution cost for 3 and 5 branches.
+
+**Checkpoint**: One arbiter of the panel can release a funded escrow on mutinynet, the seller can still recover after the timeout, and the compile matrix is stable.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

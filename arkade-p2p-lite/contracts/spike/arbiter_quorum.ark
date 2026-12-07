@@ -1,0 +1,45 @@
+pragma arkade ^0.1.0;
+
+// SPIKE variante B: un solo `resolve` con `checkMultisig` y umbral 1.
+// Pregunta: ¿el compilador/emulador acepta un umbral parcial en una ruta
+// covenant? La documentación dice que en `tapscript` debe ser N-de-N; aquí la
+// ruta es covenant (sin modificador).
+contract ArbiterQuorum(
+  pubkey partyAPk,
+  pubkey partyBPk,
+  pubkey arbiterAnaPk,
+  pubkey arbiterBraulioPk,
+  pubkey arbiterCarmenPk,
+  bytes32 resolveMessageHash,
+  ScriptPubKey partyBScript,
+  int amount,
+  int timeoutAt,
+  int exit
+) {
+  function resolve(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(
+      checkMultisig(
+        [arbiterAnaPk, arbiterBraulioPk, arbiterCarmenPk],
+        [arbiterSig],
+        1
+      ),
+      "invalid arbiter signature"
+    );
+    require(tx.input.current.value >= amount, "escrow underfunded");
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+  }
+
+  function cancel() {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(checkTime(timeoutAt), "timeout not reached");
+    require(tx.outputs[0].value >= tx.input.current.value, "party A underpaid");
+  }
+
+  function unilateral(signature partyASig, signature partyBSig) tapscript {
+    require(older(exit));
+    require(checkMultisig([partyAPk, partyBPk], [partyASig, partyBSig]));
+  }
+}

@@ -1,0 +1,116 @@
+pragma arkade ^0.1.0;
+
+// SPIKE variante E: 1-de-5 con ramas separadas (panel conocido más grande).
+// Pregunta: ¿cuánto crece el script/address con más ramas de árbitro y sigue
+// compilando el operador? Sirve para decidir el tamaño del panel comunitario.
+contract ArbiterFive(
+  pubkey partyAPk,
+  pubkey partyBPk,
+  pubkey arbiter1Pk,
+  pubkey arbiter2Pk,
+  pubkey arbiter3Pk,
+  pubkey arbiter4Pk,
+  pubkey arbiter5Pk,
+  bytes32 resolveMessageHash,
+  ScriptPubKey partyAScript,
+  ScriptPubKey partyBScript,
+  int amount,
+  int timeoutAt,
+  int exit
+) {
+  function resolve1(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter1Pk, oracleMsg), "invalid sig 1");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolve2(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter2Pk, oracleMsg), "invalid sig 2");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolve3(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter3Pk, oracleMsg), "invalid sig 3");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolve4(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter4Pk, oracleMsg), "invalid sig 4");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolve5(bytes32 oracleMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter5Pk, oracleMsg), "invalid sig 5");
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function cancel() {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(checkTime(timeoutAt), "timeout not reached");
+    require(tx.outputs[0].value >= tx.input.current.value, "party A underpaid");
+  }
+
+  function unilateral(signature partyASig, signature partyBSig) tapscript {
+    require(older(exit));
+    require(checkMultisig([partyAPk, partyBPk], [partyASig, partyBSig]));
+  }
+}

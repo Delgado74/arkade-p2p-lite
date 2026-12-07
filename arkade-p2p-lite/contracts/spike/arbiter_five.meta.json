@@ -1,0 +1,8 @@
+{
+  "format": "arkade-program-json-v1",
+  "contractName": "ArbiterFive",
+  "artifactFingerprint": "sha256:e5b98c3fe27253d11871a7498c6633a9b1e1fa9f4f6dffa06f06a759a44a55e6",
+  "sourceSha256": "3c36dfd033107713b49a9b0cb34b851a7b4f1b3e3bfec3acb6703e8639f90615",
+  "programHash": "3260a4d07797c799c8ca3d1aa26f823be979b06409f11fe926afd917eb4ec67e",
+  "runtimeProgramHash": "703bd1a0e72d3ecc09e79f0af846f1161bef655a46e7afb08fdce18f31d840c2"
+}

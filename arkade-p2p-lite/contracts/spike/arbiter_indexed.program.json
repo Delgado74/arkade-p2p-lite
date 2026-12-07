@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "name": "ArbiterIndexed",
+  "params": [
+    {
+      "name": "partyAPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "partyBPk",
+      "type": "pubkey"
+    },
+    {
+      "name": "arbiters.0",
+      "type": "pubkey"
+    },
+    {
+      "name": "arbiters.1",
+      "type": "pubkey"
+    },
+    {
+      "name": "arbiters.2",
+      "type": "pubkey"
+    },
+    {
+      "name": "resolveMessageHash",
+      "type": "bytes32"
+    },
+    {
+      "name": "partyAScript.program",
+      "type": "bytes"
+    },
+    {
+      "name": "partyAScript.version",
+      "type": "int"
+    },
+    {
+      "name": "partyBScript.program",
+      "type": "bytes"
+    },
+    {
+      "name": "partyBScript.version",
+      "type": "int"
+    },
+    {
+      "name": "amount",
+      "type": "int"
+    },
+    {
+      "name": "timeoutAt",
+      "type": "int"
+    },
+    {
+      "name": "exit",
+      "type": "int"
+    },
+    {
+      "name": "server",
+      "type": "pubkey"
+    }
+  ],
+  "functions": {
+    "resolve": {
+      "group": "resolve",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "resolve",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "$amount",
+          "$arbiters.2",
+          "$arbiters.1",
+          "$arbiters.0",
+          "OP_4",
+          "PICK",
+          "SIZE",
+          {
+            "$bigint": "32"
+          },
+          "EQUALVERIFY",
+          "DROP",
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "OP_4",
+          "PICK",
+          "SHA256",
+          "$resolveMessageHash",
+          "EQUALVERIFY",
+          "OP_5",
+          "ROLL",
+          "OP_6",
+          "ROLL",
+          "DUP",
+          "OP_0",
+          "OP_3",
+          "WITHIN",
+          "VERIFY",
+          "1ADD",
+          "PICK",
+          "OP_6",
+          "ROLL",
+          "SWAP",
+          "CHECKSIGFROMSTACK",
+          "VERIFY",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "DUP",
+          "OP_5",
+          "PICK",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          "OP_4",
+          "PICK",
+          "SUB",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "OP_5",
+          "ROLL",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyBScript.version",
+          "$partyBScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "DUP",
+          {
+            "$bigint": "330"
+          },
+          "GREATERTHAN",
+          "IF",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTVALUE",
+          "OVER",
+          "GREATERTHANOREQUAL",
+          "VERIFY",
+          {
+            "$bigint": "1"
+          },
+          "INSPECTOUTPUTSCRIPTPUBKEY",
+          "SWAP",
+          "$partyAScript.version",
+          "$partyAScript.program",
+          "ROT",
+          "EQUALVERIFY",
+          "NUMEQUALVERIFY",
+          "ENDIF",
+          "2DROP",
+          "2DROP",
+          "OP_1"
+        ],
+        "inputs": [
+          {
+            "name": "oracleMsg",
+            "type": "bytes32"
+          },
+          {
+            "name": "arbiterSig",
+            "type": "signature"
+          },
+          {
+            "name": "signerIndex",
+            "type": "int"
+          }
+        ],
+        "witness": [
+          "signerIndex",
+          "arbiterSig",
+          "oracleMsg"
+        ]
+      }
+    },
+    "cancel": {
+      "group": "cancel",
+      "tapscript": {
+        "signers": [
+          "$server"
+        ],
+        "emulator": "cancel",
+        "emulatorIndex": 1
+      },
+      "arkadeScript": {
+        "asm": [
+          "INSPECTNUMINPUTS",
+          {
+            "$bigint": "1"
+          },
+          "NUMEQUALVERIFY",
+          "$timeoutAt",
+          "CHECKTIME",
+          "VERIFY",
+          {
+            "$bigint": "0"
+          },
+          "INSPECTOUTPUTVALUE",
+          "PUSHCURRENTINPUTINDEX",
+          "INSPECTINPUTVALUE",
+          "GREATERTHANOREQUAL"
+        ],
+        "witness": []
+      }
+    },
+    "unilateral": {
+      "group": "unilateral",
+      "tapscript": {
+        "signers": [
+          "$partyAPk",
+          "$partyBPk"
+        ],
+        "csv": {
+          "type": "sequence",
+          "value": "$exit"
+        },
+        "signatures": [
+          {
+            "name": "partyASig",
+            "type": "signature"
+          },
+          {
+            "name": "partyBSig",
+            "type": "signature"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+pragma arkade ^0.1.0;
+
+// SPIKE variante C: `pubkey[3]` + `signerIndex` provisto por el gastador.
+// Pregunta: ¿se puede indexar un array de pubkeys con un entero del testigo y
+// usarlo en `checkSigFromStack`? Es el enfoque que propone el texto revisado.
+contract ArbiterIndexed(
+  pubkey partyAPk,
+  pubkey partyBPk,
+  pubkey[3] arbiters,
+  bytes32 resolveMessageHash,
+  ScriptPubKey partyAScript,
+  ScriptPubKey partyBScript,
+  int amount,
+  int timeoutAt,
+  int exit
+) {
+  function resolve(bytes32 oracleMsg, signature arbiterSig, int signerIndex) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(
+      checkSigFromStack(arbiterSig, arbiters[signerIndex], oracleMsg),
+      "invalid arbiter signature"
+    );
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > 330) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function cancel() {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(checkTime(timeoutAt), "timeout not reached");
+    require(tx.outputs[0].value >= tx.input.current.value, "party A underpaid");
+  }
+
+  function unilateral(signature partyASig, signature partyBSig) tapscript {
+    require(older(exit));
+    require(checkMultisig([partyAPk, partyBPk], [partyASig, partyBSig]));
+  }
+}

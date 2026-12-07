@@ -1,0 +1,44 @@
+pragma arkade ^0.1.0;
+
+// SPIKE variante D: 2-de-3 con `checkMultisig` y umbral 2.
+// Pregunta: ¿acepta el compilador un umbral parcial con dos firmas? Si sí, es
+// una alternativa al panel 1-de-3 cuando se quiere que dos árbitros coincidan.
+contract ArbiterTwoOfThree(
+  pubkey partyAPk,
+  pubkey partyBPk,
+  pubkey arbiterAnaPk,
+  pubkey arbiterBraulioPk,
+  pubkey arbiterCarmenPk,
+  bytes32 resolveMessageHash,
+  ScriptPubKey partyBScript,
+  int amount,
+  int timeoutAt,
+  int exit
+) {
+  function resolve(bytes32 oracleMsg, signature[2] arbiterSigs) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(oracleMsg) == resolveMessageHash, "unexpected resolution");
+    require(
+      checkMultisig(
+        [arbiterAnaPk, arbiterBraulioPk, arbiterCarmenPk],
+        arbiterSigs,
+        2
+      ),
+      "invalid arbiter signatures"
+    );
+    require(tx.input.current.value >= amount, "escrow underfunded");
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+  }
+
+  function cancel() {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(checkTime(timeoutAt), "timeout not reached");
+    require(tx.outputs[0].value >= tx.input.current.value, "party A underpaid");
+  }
+
+  function unilateral(signature partyASig, signature partyBSig) tapscript {
+    require(older(exit));
+    require(checkMultisig([partyAPk, partyBPk], [partyASig, partyBSig]));
+  }
+}
