@@ -4,6 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 import {
   Button,
   Card,
+  ErrorText,
   Loading,
   Muted,
   Screen,
@@ -18,8 +19,31 @@ import { useSession } from '../lib/session/SessionProvider';
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { status, hasWallet, wallet, address, lock } = useSession();
+  const { status, hasWallet, wallet, address, nostr, lock } = useSession();
   const [showSeed, setShowSeed] = useState(false);
+  const [attestation, setAttestation] = useState<
+    'idle' | 'sending' | 'sent'
+  >('idle');
+  const [attestationId, setAttestationId] = useState('');
+  const [attestationError, setAttestationError] = useState('');
+
+  async function publishAttestation() {
+    if (!nostr || !wallet) return;
+    setAttestation('sending');
+    setAttestationError('');
+    try {
+      const event = await nostr.publishAttestation({
+        arkadePubkey: wallet.arkadePubkey,
+      });
+      setAttestationId(event.id);
+      setAttestation('sent');
+    } catch (error) {
+      setAttestation('idle');
+      setAttestationError(
+        error instanceof Error ? error.message : 'No se pudo publicar.'
+      );
+    }
+  }
 
   if (status === 'loading') return <Loading />;
   if (status === 'locked') {
@@ -90,6 +114,37 @@ export default function AccountScreen() {
           Huella: {shortKey(wallet?.arkadePubkey ?? '')} · compárala con la lista
           curada antes de aceptar un panel.
         </Muted>
+      </Card>
+
+      <Card>
+        <Text style={styles.warnTitle}>Modo árbitro</Text>
+        <Muted>
+          Si vas a actuar como árbitro, publica una atestación firmada que ata tu
+          npub a tu clave Arkade. Es pública, no mueve sats y no te da acceso a
+          ningún escrow: solo permite que un comprador verifique que la clave del
+          panel es tuya.
+        </Muted>
+        {attestation === 'sent' ? (
+          <>
+            <CopyRow
+              label="Atestación publicada"
+              value={attestationId}
+              hint="Evento kind 38385 firmado con tu npub. Se puede volver a publicar si rotas tu clave."
+            />
+          </>
+        ) : (
+          <Button
+            label={
+              attestation === 'sending'
+                ? 'PUBLICANDO…'
+                : 'PUBLICAR ATESTACIÓN DE ÁRBITRO'
+            }
+            variant="secondary"
+            disabled={attestation === 'sending' || !wallet}
+            onPress={publishAttestation}
+          />
+        )}
+        <ErrorText>{attestationError}</ErrorText>
       </Card>
 
       <Button

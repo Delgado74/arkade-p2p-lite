@@ -62,6 +62,9 @@ liberación, timeout/cancel, recuperación con outbox persistente, tasas de
 referencia BTC/fiat con caché de una hora, y reputación numérica opcional
 (1–5) firmada en Nostr.
 
+v0.3.3 añade la **atestación de árbitro** (kind 38385) y el botón para
+publicarla desde Cuenta, que ata el npub del árbitro a su clave Arkade.
+
 v0.3.2 introduce el **contrato v2 con panel de tres árbitros** (ramas
 `resolve1..3`, cualquier árbitro libera al comprador) y el acuerdo v2. Es una
 entrega intermedia: todavía no hay UI de disputa y el panel es el de

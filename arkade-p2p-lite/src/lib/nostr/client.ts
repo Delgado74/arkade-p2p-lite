@@ -19,6 +19,12 @@ import {
 } from '../validation/schemas';
 import { buildOrderEvent } from './orders';
 import { buildRatingEvent, type RatingInput } from '../reputation';
+import {
+  ATTESTATION_KIND,
+  ATTESTATION_TAG,
+  buildAttestationEvent,
+  type AttestationInput,
+} from '../arbiters/attestation';
 
 export type OrderEventTemplate = OrderInput & { id: string };
 
@@ -91,6 +97,30 @@ export function createNostrClient(options: {
           '#p': [pubkey],
           '#t': [RATING_TAG],
           limit: 200,
+        },
+        { maxWait: 6_000 }
+      );
+    },
+
+    /** Publica la atestación que ata este npub a una clave Arkade. */
+    async publishAttestation(input: AttestationInput) {
+      ensureOpen();
+      const event = buildAttestationEvent(input, options.secretKey);
+      await publish(event);
+      return event;
+    },
+
+    /** Descarga las atestaciones de una clave Arkade (una por autor). */
+    async fetchAttestations(arkadePubkey: string): Promise<Event[]> {
+      ensureOpen();
+      hex64Schema.parse(arkadePubkey);
+      return pool.querySync(
+        relays,
+        {
+          kinds: [ATTESTATION_KIND],
+          '#d': [arkadePubkey],
+          '#t': [ATTESTATION_TAG],
+          limit: 50,
         },
         { maxWait: 6_000 }
       );

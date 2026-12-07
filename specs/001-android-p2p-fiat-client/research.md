@@ -637,6 +637,18 @@ derived from `sha256("arkade-p2p:demo-arbiter:v1:<n>")`): fine for mutinynet,
 worthless as protection, and to be replaced by the curated list before any
 serious use.
 
+**Implementation state (T106/T103)**: the attestation module
+(`src/lib/arbiters/attestation.ts`) builds kind `38385` with the three tags and
+the JSON content above, and `parseAttestationEvent` rejects a wrong kind, a
+tampered `id`, a bad signature, a `d`/content mismatch, a non-mutinynet network,
+a `since` more than 300 s in the future, a duplicate `d`/`n` tag, an empty or
+oversized statement, and a signer or Arkade key that differs from the expected
+one. It returns `null` instead of throwing because the event comes from a relay.
+The account screen has a "Modo árbitro" card that publishes the attestation and
+shows its event id; republishing after a key rotation creates a new addressable
+event under the new `d` and leaves the old one verifiable. The maintainer npub
+that will sign the curated list is pinned in `src/constants/arbiters.ts`.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.
