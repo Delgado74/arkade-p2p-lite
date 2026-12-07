@@ -207,6 +207,46 @@ the same seed, then confirm the ratings are fetched again from relays.
 
 ---
 
+### User Story 10 - Dispute resolved by one of three known arbiters (Priority: P10, v0.4)
+
+A buyer who has paid fiat and is not released can open a private dispute. Any
+one of three known community arbiters can then release the escrow to the buyer.
+The seller keeps the timeout refund, so the panel is an added recourse for the
+buyer, not a replacement for the covenant.
+
+**Why this priority**: It is the first mechanism that protects a paying buyer
+when the seller does not cooperate, without a project backend or a daemon.
+
+**Independent Test**: On mutinynet, publish an order whose panel has three
+valid attestations, take and fund it, open a dispute from the buyer device, and
+resolve from a single arbiter device. Confirm the buyer receives the sats and
+the escrow is empty. Then repeat with no arbiter response and confirm the seller
+can cancel after the timeout.
+
+**Acceptance Scenarios**:
+
+1. **Given** an order, **When** the taker reviews it, **Then** the app shows the
+   three arbiters and refuses to take the order unless every attestation verifies
+   and every member belongs to the curated list.
+2. **Given** a funded trade where the buyer paid fiat, **When** the buyer opens
+   a dispute, **Then** the app sends a private NIP-17 message to each arbiter and
+   shows a separate "Disputa" thread with each party.
+3. **Given** a funded escrow and a valid dispute, **When** any one arbiter
+   resolves, **Then** the buyer receives the sats and the escrow is left empty;
+   the other arbiters cannot spend it again.
+4. **Given** a dispute with no arbiter response, **When** the timeout passes,
+   **Then** the seller can cancel and the buyer sees the countdown and an
+   explicit warning before paying fiat.
+5. **Given** an arbiter device, **When** it opens the dispute inbox, **Then** it
+   sees disputes ordered by remaining time and checks that the escrow is funded
+   before accepting.
+6. **Given** a tampered attestation, a member outside the list, or a panel that
+   differs from the agreement, **Then** the app refuses the order or the trade.
+7. **Then** no dispute message or attachment changes the escrow; only `resolve`,
+   `complete`, or `cancel` move sats.
+
+---
+
 ### Edge Cases
 
 - Both peers derive different escrow addresses from the same trade terms.
@@ -234,6 +274,21 @@ the same seed, then confirm the ratings are fetched again from relays.
 - The buyer pays fiat but the seller does not release before the timeout. In v1
   there is no arbiter, so the buyer's only protections are the short timeout,
   the seller's incentive, and the warning shown before paying.
+- A panel member is offline or unresponsive; any other member can resolve, and
+  if none answers the seller's `cancel` wins at the timeout.
+- Two arbiters resolve at the same time; both branches pay the same buyer, and
+  the second spend finds no output.
+- The arbiter resolves while the seller is cancelling at the timeout; the first
+  spend accepted by the operator wins and the app must show that race.
+- The curated list is unavailable or stale; the app falls back to the last good
+  list or the embedded one, and an order is still verified from its own
+  attestations.
+- An order carries a panel key without a valid attestation, duplicated members,
+  or fewer than three members; the taker must refuse it.
+- A dispute attachment is oversized or the Blossom upload fails; the app asks
+  the user to send text instead and never links to a third-party host.
+- An arbiter key is compromised or rotated; open escrows keep their panel until
+  they end, and new orders use the updated list.
 
 ## Requirements *(mandatory)*
 
@@ -343,6 +398,40 @@ the same seed, then confirm the ratings are fetched again from relays.
 - **FR-039**: Reputation MUST be informational: it MUST NOT alter orders,
   agreements, escrow parameters, trade states, or funding decisions.
 
+### Functional Requirements - Arbitration (v0.4)
+
+- **FR-040**: Every published order MUST carry exactly three arbiters as
+  `["arbiter", npub, arkadePubkey]` tags, and the escrow agreement MUST pin the
+  same three keys in a canonical order.
+- **FR-041**: Before taking an order, the client MUST verify each arbiter's
+  attestation (kind, `d`, `t`, `n`, signature, event id, and key equality) and
+  MUST refuse the order when any member is outside the curated list, duplicated,
+  or missing a valid attestation.
+- **FR-042**: The escrow contract MUST expose one resolve branch per arbiter,
+  all paying the buyer, and the resolve message MUST be bound to the trade id,
+  both Arkade party keys, and the amount. The seller MUST retain `cancel` after
+  the timeout.
+- **FR-043**: The app MUST fetch the signed arbiter list from Nostr, verify the
+  maintainer signature, reject a lower version than the cached one, keep the
+  last good list, and fall back to an embedded list when no network is
+  available.
+- **FR-044**: The app MUST let the buyer open a private dispute with a typed
+  NIP-17 message to each of the three arbiters, and MUST NOT publish any public
+  dispute event.
+- **FR-045**: The app MUST expose an arbiter mode only for npubs on the curated
+  list, MUST verify on the operator that the escrow is funded before accepting
+  a dispute, and MUST order the dispute queue by remaining time.
+- **FR-046**: Dispute attachments MUST use NIP-17 file messages with an
+  encrypted blob, MUST be capped in size, and MUST NOT fall back to a
+  third-party link when the upload fails.
+- **FR-047**: The trade screen MUST show the timeout countdown and warn the
+  buyer to open a dispute with margin. No dispute message, rating, or
+  attachment MAY change the escrow; only `resolve`, `complete`, or `cancel`
+  move sats.
+- **FR-048**: The app MUST state that the escrow is seller-funded, that the
+  arbiter can release before the timeout, and that a buyer who paid fiat
+  depends on at least one arbiter answering or on the seller not cancelling.
+
 ### Key Entities
 
 - **Wallet Identity**: The user's mnemonic-backed identity; owns the Nostr
@@ -359,6 +448,14 @@ the same seed, then confirm the ratings are fetched again from relays.
   and exit delay.
 - **Message**: A trade-scoped encrypted NIP-17 DM; includes event id, trade id,
   author, content, and timestamp.
+- **Arbiter Panel**: The three arbiters of an order; each entry binds a Nostr
+  npub to an Arkade pubkey; carried in the order and in the agreement.
+- **Arbiter Attestation**: A Nostr event signed by an arbiter that binds its
+  npub to its Arkade pubkey; addressable per key so rotation keeps history.
+- **Curated List**: A maintainer-signed Nostr event that names the community
+  arbiters, versioned and cached with a monotonic version.
+- **Dispute**: A private, trade-scoped conversation opened by the buyer with the
+  panel; includes reason, evidence, deadline, and the arbiter who resolved it.
 - **Settings**: Relays, operator and emulator endpoints, network, currency
   defaults, timeout, order expiry, and application preferences.
 
@@ -392,6 +489,12 @@ the same seed, then confirm the ratings are fetched again from relays.
 - **SC-011**: A rating published by one party is visible to another device after
   restoring the same seed, while tampered and self-authored ratings are
   ignored, and no rating changes the escrow or trade state.
+- **SC-012**: On mutinynet, any one of the three panel members resolves a funded
+  escrow and the buyer receives the sats, while a second resolution finds no
+  spendable output.
+- **SC-013**: A taker refuses 100% of orders whose panel is not in the curated
+  list or whose attestation does not verify, and accepts a correctly attested
+  panel without any server besides the relays and the operator.
 
 ## Assumptions
 
@@ -411,8 +514,7 @@ the same seed, then confirm the ratings are fetched again from relays.
   logic.
 - Fiat payment happens entirely outside the app and is verified manually by the
   seller.
-- No independent arbiter, no bonds, no community fee, no reputation, and no
-  range orders in this version.
+- No bonds, no community fee, and no range orders in this version.
 - v0.2 adds an informational BTC/fiat reference rate (Yadio plus a local
   one-hour cache) for pricing help only. There is no daemon, no premium, no
   market-rate order type, and no Nostr rate event signed by a trusted instance
@@ -420,6 +522,12 @@ the same seed, then confirm the ratings are fetched again from relays.
 - v0.3 adds optional numeric reputation as signed Nostr events. It is a social
   signal, not a guarantee: identities are free, relays can differ, and the
   escrow remains the only enforcement mechanism.
+- v0.4 makes arbitration mandatory: every order names three known arbiters and
+  any one of them can release the escrow to the buyer. The panel is discovered
+  from a maintainer-signed Nostr list but is pinned in the order and the
+  agreement, so it does not depend on the list at take time. The escrow stays
+  seller-funded, so the seller's protection remains the timeout `cancel` and the
+  arbiter's power is over funds the seller already locked.
 - The timeout is a configurable absolute Unix timestamp; the default is 30
   minutes for the educational build. The app validates the minimum accepted by
   the operator.

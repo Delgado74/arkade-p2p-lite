@@ -317,6 +317,28 @@ without giving the arbiter a refund branch.
 
 ---
 
+## Phase 19: v0.4 - Mandatory arbitration with a known panel (US10)
+
+**Goal**: Every order names three known arbiters; any one can release a funded
+escrow to the buyer, while the seller keeps the timeout refund. No daemon and no
+project backend.
+
+- [ ] T104 [US10] Add the three `resolve` branches to `contracts/escrow.ark`, bind the resolve digest to trade id, party keys, and sats, recompile, and bump `programHash`/`runtimeProgramHash`. Add program tests for the new functions.
+- [ ] T105 [US10] Add the panel and resolve fields to the escrow agreement and its canonical form, with guards so both peers reject a mismatched panel. `arkade-p2p-lite/src/lib/escrow/agreement.ts`.
+- [ ] T106 [US10] Implement the arbiter attestation build/parse/verify module and its tests (wrong `d`, wrong key, wrong network, bad signature, future `since`). `arkade-p2p-lite/src/lib/arbiters/attestation.ts`.
+- [ ] T107 [US10] Implement the signed-list fetch, verification, monotonic version, cache, and embedded fallback. `arkade-p2p-lite/src/lib/arbiters/list.ts`.
+- [ ] T108 [US10] Publish the three `["arbiter", npub, arkadePubkey]` tags in orders and verify them before take; refuse out-of-list, duplicated, or unattested members. `src/lib/orders`, `src/app/take`, `src/lib/trade`.
+- [ ] T109 [US10] Implement the dispute envelope and NIP-17 delivery to each arbiter, plus the `dispute_resolved` notification. `arkade-p2p-lite/src/lib/dispute/index.ts`, `src/lib/nostr/client.ts`.
+- [ ] T110 [US10] Add arbiter mode: gate it by list membership, verify on the operator that the escrow is funded, and show the queue ordered by remaining time. `arkade-p2p-lite/src/app/arbiter.tsx`.
+- [ ] T111 [US10] Add the two-tab dispute UI to the trade screen, with per-party threads and the resolve action for arbiters. `arkade-p2p-lite/src/app/trade/[id].tsx`.
+- [ ] T112 [US10] Add the timeout countdown, the "open the dispute with margin" warning, and the seller-funded asymmetry notice. `src/app/trade/[id].tsx`, `src/app/about.tsx`.
+- [ ] T113 [US10] Validate on mutinynet with three devices: resolve by each single member, second resolution finds no output, and a no-response dispute ends in `cancel`. Record txids.
+- [ ] T114 [US10] Update `spec.md`, `plan.md`, `research.md`, `data-model.md`, `quickstart.md`, `README.md`, and bump to 0.4.0.
+
+**Checkpoint**: A buyer can open a dispute and any one panel member can resolve it, while an unresponsive panel still lets the seller cancel after the timeout.
+
+---
+
 ## Dependencies and Execution Order
 
 - Phase 1 must complete before Phase 2.

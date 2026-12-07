@@ -539,6 +539,92 @@ reasonable v0.4 improvement; it is not part of this change.
 DMs (NIP-17), attachments, and how the arbiter verifies that the escrow is
 funded before accepting a dispute.
 
+## D19. Mandatory 1-of-3 panel, attestations, list, and disputes (v0.4)
+
+**Decision**: Every v0.4 order carries a **mandatory panel of three** known
+arbiters, and any **one** of them can resolve a dispute. There is no
+"order without arbitration": one contract, one `programHash`, one take flow, and
+no per-order branch. The panel is chosen from a **signed Nostr list**; the
+three npubs and their Arkade keys travel **inside the order and the agreement**,
+so verification never depends on the list state at take time.
+
+**Contract**: `escrow.ark` keeps `complete`, `cancel`, and the 2-of-2
+`unilateral` exit unchanged and adds three covenant branches
+`resolveAna`, `resolveBraulio`, `resolveCarmen`, all paying the buyer and
+replicating the surplus rule of `complete`. The resolve digest is
+**domain-separated and bound to the escrow**:
+
+```text
+arkade-p2p:resolve:<tradeId>:<sellerArkadePk>:<buyerArkadePk>:<sats>
+stored as sha256(sha256(text))
+```
+
+This closes the replay caveat from D17: a signature cannot authorize a
+different escrow that reuses the trade id. The release digest stays as it is
+because the seller's `complete` can only ever pay the buyer of that same
+contract.
+
+**Order tags**: three `["arbiter", npub, arkadePubkey]` tags in NIP-69 kind
+`38383`. The agreement sorts the three keys ascending and pins them, so both
+peers derive the same address and the same `parametersHash`.
+
+**Attestation**: kind `38385`, addressable with `d = arkadePubkey`, tags
+`["t", "arkade-p2p-arbiter"]` and `["n", "mutinynet"]`, content
+`{arkadePubkey, network, since, statement}`. The client accepts it only if:
+the event pubkey is the npub in the order/list, `id === getEventHash(event)` and
+the signature verifies, `d` and `content.arkadePubkey` both equal the key in the
+order, `n` matches the network, and `since` is not in the future. The
+attestation proves **control of the npub over that Arkade key**, not honesty.
+
+**List**: kind `38386`, addressable with `d = "arkade-p2p:arbiters:mutinynet"`,
+signed by the maintainer npub baked into the APK. Content:
+
+```json
+{"version":3,"updatedAt":1796600000,
+ "members":[{"npub":"npub1…","arkadePubkey":"ab12…","name":"Ana"}]}
+```
+
+Rules: exactly three members; `version` must be greater than the cached one
+(rollback rejection); the last good list is kept on failure; a fallback list is
+embedded so the first run works offline. A dead maintainer does not brick the
+app: the user can still add an arbiter manually by npub, with an explicit
+warning, and the attestation check is unchanged.
+
+**Dispute flow**: only the **buyer** opens a dispute, because the arbiter can
+only release to the buyer; a seller opening one gains nothing. The app sends a
+NIP-17 DM to **each** of the three arbiters with a typed envelope
+(`dispute_open`: tradeId, orderId, escrowAddress, fundingTxid, sats,
+timeoutAt, reason, optional evidence). The arbiter, before accepting, verifies
+that the escrow address actually holds a funded output on the operator; that
+blocks invented disputes and spam. Replies are free-form in two 1:1 threads
+(arbiter↔buyer, arbiter↔seller); there is no group. When an arbiter resolves, it
+sends `dispute_resolved` with the txid to the other two and to both parties, so
+duplicate work stops (the second resolution would find no output anyway).
+Disputes are private: no public dispute event exists.
+
+**Attachments**: NIP-17 kind `15` file messages with an encrypted blob on a
+Blossom server (hash, size, mime, and the key/nonce in the rumor). Hard cap of
+1 MB after compression. If the upload fails, the app tells the user to send the
+text instead; it never falls back to a third-party link. The UI warns that
+screenshots may contain personal data and that the arbiter and the other party
+will see them.
+
+**Timeout and UI**: the absolute timeout does not change. The buyer sees a
+countdown and a warning to open the dispute with margin; the arbiter sees the
+dispute queue sorted by remaining time. `resolve` works before and after the
+timeout; if the seller cancels first, the escrow is gone. The asymmetry is
+documented in the UI: the seller funded the escrow, so a malicious arbiter can
+release early, and the buyer who already paid fiat depends on at least one
+arbiter answering.
+
+**Anti-patterns rejected**: threshold `checkMultisig` (compiler requires one
+signature per key), spender-chosen `signerIndex` (less auditable), asset-based
+identity with `migrate` (breaks trade binding and serializes disputes), and a
+public dispute feed (leaks the parties' evidence).
+
+**Out of scope for v0.4**: arbiter fees, bonds, appeals, multiple dispute
+rounds, on-chain dispute state, push notifications, and automatic arbitration.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.

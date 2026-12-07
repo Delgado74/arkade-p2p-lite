@@ -54,6 +54,24 @@ Required keys:
 The rate cache is informational and is never part of an order, agreement, or
 escrow. A corrupt or expired entry is ignored and refetched.
 
+### `arbiter_list_cache`
+
+v0.4: the last verified maintainer list. One row per member; the header fields
+are repeated and rewritten on every refresh. The embedded fallback ships in the
+JS bundle and is never written here.
+
+| Column | Type | Notes |
+|---|---|---|
+| `npub` | TEXT PK | Arbiter Nostr pubkey |
+| `arkade_pubkey` | TEXT | x-only key bound by the attestation |
+| `name` | TEXT | Display label from the list |
+| `list_version` | INTEGER | Monotonic version of the signed list |
+| `updated_at` | INTEGER | `updatedAt` from the list content |
+| `maintainer_pubkey` | TEXT | npub that signed the list |
+| `fetched_at` | TEXT | ISO-8601 local fetch time |
+
+Indexes: `(list_version)`.
+
 ### `orders`
 
 The `status` mirrors the NIP-69 `s` tag so the local book and the published
@@ -99,7 +117,10 @@ The NIP-69 mapping is:
 | `contract_program_hash` | TEXT | Hash of the committed compiled program |
 | `funding_txid` | TEXT NULL | Funding transaction id |
 | `release_txid` | TEXT NULL | `complete` transaction id |
+| `resolve_txid` | TEXT NULL | v0.4: arbiter `resolve` transaction id |
 | `cancel_txid` | TEXT NULL | `cancel` transaction id |
+| `dispute_opened_at` | TEXT NULL | v0.4: when the buyer opened the dispute |
+| `dispute_arbiter_pubkey` | TEXT NULL | v0.4: npub of the arbiter who resolved |
 | `funded_at` | TEXT NULL | ISO-8601 |
 | `fiat_sent_at` | TEXT NULL | ISO-8601 |
 | `released_at` | TEXT NULL | ISO-8601 |
@@ -138,6 +159,10 @@ authority, regardless of whether the original order was `sell` or `buy`.
 | `release_message_text` | TEXT | `arkade-p2p:release:<tradeId>` |
 | `release_message_hash` | TEXT | 64-hex SHA-256 of the text bytes |
 | `oracle_message_hash` | TEXT | 64-hex SHA-256 of the 32-byte message hash |
+| `arbiter_arkade_pubkeys` | TEXT | v0.4: three x-only keys, canonical ascending order |
+| `resolve_message_text` | TEXT | v0.4: `arkade-p2p:resolve:<tradeId>:<sellerPk>:<buyerPk>:<sats>` |
+| `resolve_message_hash` | TEXT | v0.4: 64-hex SHA-256 of the text bytes |
+| `resolve_oracle_hash` | TEXT | v0.4: 64-hex SHA-256 of the 32-byte message hash |
 | `parameters_json` | TEXT | Canonical JSON |
 | `parameters_hash` | TEXT | SHA-256 of canonical JSON |
 | `address` | TEXT | Derived escrow address |
