@@ -1,8 +1,8 @@
 {
   "format": "arkade-program-json-v1",
   "contractName": "Escrow",
-  "artifactFingerprint": "sha256:1dd44821ef51d3c3bf15bad5fd5608d2054d8feedb893d405cdb2aec46ab16bc",
-  "sourceSha256": "a348bd708a9294d150e0e7697f343aa7bc6eee9beaa8d772063287c24fef49f3",
-  "programHash": "9cdf7fa6f111591e3b50db15a3d7adf64966db444cf52b7baabc490f788ae343",
-  "runtimeProgramHash": "6d9a45aa0a0e9823907cc68d88a77e73f59b6d5b60657d30fa6c14c5312cc462"
+  "artifactFingerprint": "sha256:29cd5e3f40fc6440dd53f042d4f9ed91894a3537b54f5fdcfaf82e4435bdab99",
+  "sourceSha256": "6c41871673f650472c29bdffee36bc4205034df80432ffbcf5e2edb3936ab774",
+  "programHash": "a210f6b823f5873db4d6142cb83d4e08a5fb879dbf594cbb516948868b0a751f",
+  "runtimeProgramHash": "60f8cb911789054b745bf9616ab550176e6d06f5e9b8f614f250e08a059c13e3"
 }

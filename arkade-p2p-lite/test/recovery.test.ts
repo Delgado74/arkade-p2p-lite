@@ -11,6 +11,7 @@ import {
   canonicalAgreementJson,
   parametersHash,
 } from '../src/lib/escrow/agreement';
+import { DEMO_PANEL } from '../src/constants/arbiters';
 import { escrowProgramHash } from '../src/lib/escrow/provider';
 import {
   MAX_OUTBOX_ATTEMPTS,
@@ -63,6 +64,7 @@ const agreement = buildAgreement({
   satsSellerArkadePubkey: SELLER_ARKADE,
   fiatBuyerArkadePubkey: BUYER_ARKADE,
   releaseAuthorityPubkey: SELLER_ARKADE,
+  arbiterArkadePubkeys: [...DEMO_PANEL.arbiterArkadePubkeys],
   sellerPayoutAddress: SELLER_ADDRESS,
   buyerPayoutAddress: BUYER_ADDRESS,
   sats: SATS,

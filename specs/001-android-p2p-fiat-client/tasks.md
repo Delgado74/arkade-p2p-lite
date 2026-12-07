@@ -323,8 +323,8 @@ without giving the arbiter a refund branch.
 escrow to the buyer, while the seller keeps the timeout refund. No daemon and no
 project backend.
 
-- [ ] T104 [US10] Add the three `resolve` branches to `contracts/escrow.ark`, bind the resolve digest to trade id, party keys, and sats, recompile, and bump `programHash`/`runtimeProgramHash`. Add program tests for the new functions.
-- [ ] T105 [US10] Add the panel and resolve fields to the escrow agreement and its canonical form, with guards so both peers reject a mismatched panel. `arkade-p2p-lite/src/lib/escrow/agreement.ts`.
+- [x] T104 [US10] Add the three `resolve` branches to `contracts/escrow.ark`, bind the resolve digest to trade id, party keys, and sats, recompile, and bump `programHash`/`runtimeProgramHash`. Add program tests for the new functions. `resolve1..3`, `programHash a210f6b8…751f`.
+- [x] T105 [US10] Add the panel and resolve fields to the escrow agreement and its canonical form, with guards so both peers reject a mismatched panel. Version 2, migration 003, demo panel until T107.
 - [ ] T106 [US10] Implement the arbiter attestation build/parse/verify module and its tests (wrong `d`, wrong key, wrong network, bad signature, future `since`). `arkade-p2p-lite/src/lib/arbiters/attestation.ts`.
 - [ ] T107 [US10] Implement the signed-list fetch, verification, monotonic version, cache, and embedded fallback. `arkade-p2p-lite/src/lib/arbiters/list.ts`.
 - [ ] T108 [US10] Publish the three `["arbiter", npub, arkadePubkey]` tags in orders and verify them before take; refuse out-of-list, duplicated, or unattested members. `src/lib/orders`, `src/app/take`, `src/lib/trade`.

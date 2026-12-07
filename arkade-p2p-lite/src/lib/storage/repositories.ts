@@ -403,8 +403,9 @@ export async function saveAgreement(
       'sats, timeout_at, operator_url, emulator_url, operator_exit_delay, ' +
       'operator_server_key, emulator_key, release_message_text, ' +
       'release_message_hash, oracle_message_hash, parameters_json, ' +
-      'parameters_hash, address, created_at) VALUES ' +
-      '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'parameters_hash, address, created_at, arbiter_arkade_pubkeys, ' +
+      'resolve_message_text, resolve_message_hash, resolve_oracle_hash) VALUES ' +
+      '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       tradeId,
       agreement.version,
@@ -431,6 +432,10 @@ export async function saveAgreement(
       paramsHash,
       escrowAddress,
       nowIso(),
+      JSON.stringify(agreement.arbiterArkadePubkeys),
+      agreement.resolveMessageText,
+      agreement.resolveMessageHash,
+      agreement.resolveOracleHash,
     ]
   );
 }

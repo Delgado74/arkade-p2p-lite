@@ -5,7 +5,7 @@
  * Nota: `expo-sqlite` ejecuta una migración por versión; cada sentencia se
  * separa con `;` y se aplica en orden.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const MIGRATION_001 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -150,4 +150,31 @@ export const MIGRATION_002 = `
 ALTER TABLE orders ADD COLUMN payout_address TEXT;
 ALTER TABLE trades ADD COLUMN seller_payout_address TEXT;
 ALTER TABLE trades ADD COLUMN buyer_payout_address TEXT;
+`;
+
+/**
+ * v3: panel de árbitros y disputa. Las columnas del acuerdo son redundantes a
+ * propósito: `parameters_json` sigue siendo la fuente de verdad, pero tenerlas
+ * aparte permite consultar la disputa sin revivir el JSON.
+ */
+export const MIGRATION_003 = `
+ALTER TABLE escrow_agreements ADD COLUMN arbiter_arkade_pubkeys TEXT;
+ALTER TABLE escrow_agreements ADD COLUMN resolve_message_text TEXT;
+ALTER TABLE escrow_agreements ADD COLUMN resolve_message_hash TEXT;
+ALTER TABLE escrow_agreements ADD COLUMN resolve_oracle_hash TEXT;
+ALTER TABLE trades ADD COLUMN resolve_txid TEXT;
+ALTER TABLE trades ADD COLUMN dispute_opened_at TEXT;
+ALTER TABLE trades ADD COLUMN dispute_arbiter_pubkey TEXT;
+
+CREATE TABLE IF NOT EXISTS arbiter_list_cache (
+  npub TEXT PRIMARY KEY,
+  arkade_pubkey TEXT NOT NULL,
+  name TEXT NOT NULL,
+  list_version INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  maintainer_pubkey TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_arbiter_list_version
+  ON arbiter_list_cache (list_version);
 `;

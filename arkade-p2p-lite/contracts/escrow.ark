@@ -1,21 +1,38 @@
 pragma arkade ^0.1.0;
 
 // Spend paths and outputs are drawn in escrow.md.
+//
+// v0.4: arbitration with a known panel of three. Any ONE arbiter signature
+// releases the escrow to the buyer. The seller keeps `cancel` after the
+// timeout, so arbitration is an added recourse for a paying buyer, not a
+// replacement for the covenant.
+//
+// The resolve message is domain-separated and bound to this escrow:
+//   arkade-p2p:resolve:<tradeId>:<sellerArkadePk>:<buyerArkadePk>:<sats>
+// and the contract stores sha256(sha256(text)). That prevents replaying an
+// arbiter signature in a different escrow that reuses the same trade id.
 
 contract Escrow(
   // 32-byte x-only key. Party A funds the coins and cosigns the unilateral exit.
   pubkey  partyAPk,
   // 32-byte x-only key. Party B receives `amount` and cosigns the unilateral exit.
   pubkey  partyBPk,
-  // 32-byte x-only key. Signs the one attestation message.
+  // 32-byte x-only key. Signs the one release attestation.
   pubkey  oraclePk,
-  // 32 bytes. sha256 of that message. The message itself is also bytes32.
+  // 32-byte x-only keys of the arbiters, sorted ascending by the agreement.
+  // Any one of the three can call its `resolve` branch.
+  pubkey  arbiter1Pk,
+  pubkey  arbiter2Pk,
+  pubkey  arbiter3Pk,
+  // 32 bytes. sha256 of the release message. The message itself is also bytes32.
   bytes32 oracleMessageHash,
+  // 32 bytes. sha256 of the resolve message. Same double-hash rule.
+  bytes32 resolveMessageHash,
   // ScriptPubKey { program, version } OP_INSPECTOUTPUTSCRIPTPUBKEY reports. Refund and surplus pay this.
   ScriptPubKey partyAScript,
   // ScriptPubKey { program, version } OP_INSPECTOUTPUTSCRIPTPUBKEY reports. The release pays this.
   ScriptPubKey partyBScript,
-  // Sats. `complete` pays at least this to party B on output 0.
+  // Sats. `complete` and every `resolve` pay at least this to party B on output 0.
   int     amount,
   // Unix seconds. `cancel` requires the emulator clock to reach this. tx.time cannot
   // gate it: arkd rebuilds offchain spends of this path with nLockTime 0.
@@ -41,6 +58,63 @@ contract Escrow(
     require(tx.outputs[0].script == partyBScript, "output 0 not party B");
 
     // A surplus at or below dust is left unconstrained so it cannot block the release.
+    if (surplus > DUST) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  // One branch per arbiter. All of them take the same decision: pay the buyer.
+  // There is deliberately no arbiter refund: the seller's refund is `cancel`.
+
+  function resolve1(bytes32 resolveMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(resolveMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter1Pk, resolveMsg), "invalid arbiter signature");
+
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > DUST) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolve2(bytes32 resolveMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(resolveMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter2Pk, resolveMsg), "invalid arbiter signature");
+
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
+    if (surplus > DUST) {
+      require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
+      require(tx.outputs[1].script == partyAScript, "output 1 not party A");
+    }
+  }
+
+  function resolve3(bytes32 resolveMsg, signature arbiterSig) {
+    require(tx.numInputs == 1, "single-input spend required");
+    require(sha256(resolveMsg) == resolveMessageHash, "unexpected resolution");
+    require(checkSigFromStack(arbiterSig, arbiter3Pk, resolveMsg), "invalid arbiter signature");
+
+    int locked = tx.input.current.value;
+    require(locked >= amount, "escrow underfunded");
+    int surplus = locked - amount;
+
+    require(tx.outputs[0].value >= amount, "party B underpaid");
+    require(tx.outputs[0].script == partyBScript, "output 0 not party B");
+
     if (surplus > DUST) {
       require(tx.outputs[1].value >= surplus, "party A surplus underpaid");
       require(tx.outputs[1].script == partyAScript, "output 1 not party A");

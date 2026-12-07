@@ -8,6 +8,7 @@
  */
 import type { Arkade } from '@arkade-os/sdk';
 import { DEFAULT_OPERATOR_EXIT_DELAY, NETWORK } from '../../constants/network';
+import { DEMO_PANEL } from '../../constants/arbiters';
 import { toHex } from '../crypto/hash';
 import {
   buildAgreement,
@@ -103,6 +104,7 @@ function buildAgreementFor(
     satsSellerArkadePubkey: input.sellerArkadePubkey,
     fiatBuyerArkadePubkey: input.buyerArkadePubkey,
     releaseAuthorityPubkey: input.sellerArkadePubkey,
+    arbiterArkadePubkeys: [...DEMO_PANEL.arbiterArkadePubkeys],
     sellerPayoutAddress: input.sellerPayoutAddress,
     buyerPayoutAddress: input.buyerPayoutAddress,
     sats: input.order.sats,

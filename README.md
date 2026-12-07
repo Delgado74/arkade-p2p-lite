@@ -62,6 +62,13 @@ liberación, timeout/cancel, recuperación con outbox persistente, tasas de
 referencia BTC/fiat con caché de una hora, y reputación numérica opcional
 (1–5) firmada en Nostr.
 
+v0.3.2 introduce el **contrato v2 con panel de tres árbitros** (ramas
+`resolve1..3`, cualquier árbitro libera al comprador) y el acuerdo v2. Es una
+entrega intermedia: todavía no hay UI de disputa y el panel es el de
+demostración (`src/constants/arbiters.ts`), con claves de juguete. No uses esta
+versión con sats reales ni la mezcles con escrows de 0.3.1: cambia el
+`programHash`.
+
 v0.3.1 añade la **clave pública Arkade con huella** en Cuenta: es el valor que
 un árbitro publica en su atestación y el que un comprador compara con la lista
 curada. El spike de arbitraje 1-de-3 (ramas `resolve` por árbitro, validado en

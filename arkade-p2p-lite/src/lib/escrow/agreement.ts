@@ -23,6 +23,7 @@ export const AGREEMENT_FIELDS = [
   'satsSellerArkadePubkey',
   'fiatBuyerArkadePubkey',
   'releaseAuthorityPubkey',
+  'arbiterArkadePubkeys',
   'sellerPayoutAddress',
   'buyerPayoutAddress',
   'sats',
@@ -30,6 +31,9 @@ export const AGREEMENT_FIELDS = [
   'releaseMessageText',
   'releaseMessageHash',
   'oracleMessageHash',
+  'resolveMessageText',
+  'resolveMessageHash',
+  'resolveOracleHash',
   'operatorUrl',
   'emulatorUrl',
   'operatorExitDelay',
@@ -41,7 +45,7 @@ export type AgreementField = (typeof AGREEMENT_FIELDS)[number];
 
 export const escrowAgreementSchema = z
   .object({
-    version: z.literal(1),
+    version: z.literal(2),
     network: z.literal(NETWORK.name),
     tradeId: z.string().min(1),
     orderId: z.string().min(1),
@@ -51,6 +55,7 @@ export const escrowAgreementSchema = z
     satsSellerArkadePubkey: xOnlyPubkeySchema,
     fiatBuyerArkadePubkey: xOnlyPubkeySchema,
     releaseAuthorityPubkey: xOnlyPubkeySchema,
+    arbiterArkadePubkeys: z.array(xOnlyPubkeySchema).length(3),
     sellerPayoutAddress: z.string().startsWith('tark1'),
     buyerPayoutAddress: z.string().startsWith('tark1'),
     sats: z.number().int().min(500),
@@ -58,6 +63,9 @@ export const escrowAgreementSchema = z
     releaseMessageText: z.string().min(1),
     releaseMessageHash: hex64Schema,
     oracleMessageHash: hex64Schema,
+    resolveMessageText: z.string().min(1),
+    resolveMessageHash: hex64Schema,
+    resolveOracleHash: hex64Schema,
     operatorUrl: z.string().url(),
     emulatorUrl: z.string().url(),
     operatorExitDelay: z.number().int().positive(),
@@ -109,6 +117,62 @@ export const escrowAgreementSchema = z
         path: ['oracleMessageHash'],
       });
     }
+    const arbiters = value.arbiterArkadePubkeys;
+    if (new Set(arbiters).size !== arbiters.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'El panel no puede repetir árbitros.',
+        path: ['arbiterArkadePubkeys'],
+      });
+    }
+    for (let index = 1; index < arbiters.length; index += 1) {
+      if (arbiters[index - 1] >= arbiters[index]) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'El panel debe ir ordenado de forma ascendente.',
+          path: ['arbiterArkadePubkeys'],
+        });
+        break;
+      }
+    }
+    if (
+      arbiters.includes(value.satsSellerArkadePubkey) ||
+      arbiters.includes(value.fiatBuyerArkadePubkey)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Una parte del comercio no puede ser árbitro.',
+        path: ['arbiterArkadePubkeys'],
+      });
+    }
+    const expectedResolveText = resolveMessageText(
+      value.tradeId,
+      value.satsSellerArkadePubkey,
+      value.fiatBuyerArkadePubkey,
+      value.sats
+    );
+    if (value.resolveMessageText !== expectedResolveText) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'resolveMessageText no corresponde al escrow.',
+        path: ['resolveMessageText'],
+      });
+    }
+    const expectedResolve = sha256Hex(expectedResolveText);
+    if (value.resolveMessageHash !== expectedResolve) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'resolveMessageHash no coincide.',
+        path: ['resolveMessageHash'],
+      });
+    }
+    if (value.resolveOracleHash !== oracleMessageHash(expectedResolve)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'resolveOracleHash no coincide con el doble hash.',
+        path: ['resolveOracleHash'],
+      });
+    }
   });
 
 export type EscrowAgreement = z.infer<typeof escrowAgreementSchema>;
@@ -123,6 +187,30 @@ export const releaseMessageHash = (tradeId: string): string =>
 /** SHA-256 de los 32 bytes del hash anterior. Es lo que exige el contrato. */
 export const oracleMessageHash = (releaseMessageHashHex: string): string =>
   toHex(sha256Bytes(fromHex(releaseMessageHashHex)));
+
+/**
+ * Texto de resolución. A diferencia del release, se ata al comercio concreto:
+ * trade id, claves Arkade de ambas partes y sats. Así una firma de árbitro no
+ * se puede reutilizar en otro escrow.
+ */
+export const resolveMessageText = (
+  tradeId: string,
+  sellerArkadePubkey: string,
+  buyerArkadePubkey: string,
+  sats: number
+): string =>
+  `arkade-p2p:resolve:${tradeId}:${sellerArkadePubkey}:${buyerArkadePubkey}:${sats}`;
+
+/** SHA-256 de los bytes UTF-8 del texto de resolución. */
+export const resolveMessageHash = (
+  tradeId: string,
+  sellerArkadePubkey: string,
+  buyerArkadePubkey: string,
+  sats: number
+): string =>
+  sha256Hex(
+    resolveMessageText(tradeId, sellerArkadePubkey, buyerArkadePubkey, sats)
+  );
 
 /**
  * Serializa con el orden de claves fijo y sin espacios. `JSON.stringify` de un
@@ -151,20 +239,37 @@ export function parametersHash(
 
 export type AgreementInput = Omit<
   EscrowAgreement,
-  'version' | 'network' | 'releaseMessageText' | 'releaseMessageHash' | 'oracleMessageHash'
+  | 'version'
+  | 'network'
+  | 'releaseMessageText'
+  | 'releaseMessageHash'
+  | 'oracleMessageHash'
+  | 'resolveMessageText'
+  | 'resolveMessageHash'
+  | 'resolveOracleHash'
 >;
 
 /** Construye y valida un acuerdo completo a partir de sus partes. */
 export function buildAgreement(input: AgreementInput): EscrowAgreement {
   const text = releaseMessageText(input.tradeId);
   const releaseHash = releaseMessageHash(input.tradeId);
+  const resolveText = resolveMessageText(
+    input.tradeId,
+    input.satsSellerArkadePubkey,
+    input.fiatBuyerArkadePubkey,
+    input.sats
+  );
+  const resolveHash = sha256Hex(resolveText);
   return escrowAgreementSchema.parse({
     ...input,
-    version: 1,
+    version: 2,
     network: NETWORK.name,
     releaseMessageText: text,
     releaseMessageHash: releaseHash,
     oracleMessageHash: oracleMessageHash(releaseHash),
+    resolveMessageText: resolveText,
+    resolveMessageHash: resolveHash,
+    resolveOracleHash: oracleMessageHash(resolveHash),
   });
 }
 
@@ -179,7 +284,11 @@ export type EscrowContractArgs = {
   partyAPk: Uint8Array;
   partyBPk: Uint8Array;
   oraclePk: Uint8Array;
+  arbiter1Pk: Uint8Array;
+  arbiter2Pk: Uint8Array;
+  arbiter3Pk: Uint8Array;
   oracleMessageHash: Uint8Array;
+  resolveMessageHash: Uint8Array;
   'partyAScript.program': Uint8Array;
   'partyAScript.version': bigint;
   'partyBScript.program': Uint8Array;
@@ -198,7 +307,11 @@ export function escrowContractArgs(
     partyAPk: fromHex(agreement.satsSellerArkadePubkey),
     partyBPk: fromHex(agreement.fiatBuyerArkadePubkey),
     oraclePk: fromHex(agreement.releaseAuthorityPubkey),
+    arbiter1Pk: fromHex(agreement.arbiterArkadePubkeys[0]),
+    arbiter2Pk: fromHex(agreement.arbiterArkadePubkeys[1]),
+    arbiter3Pk: fromHex(agreement.arbiterArkadePubkeys[2]),
     oracleMessageHash: fromHex(agreement.oracleMessageHash),
+    resolveMessageHash: fromHex(agreement.resolveOracleHash),
     'partyAScript.program': fromHex(payout.seller.program),
     'partyAScript.version': BigInt(payout.seller.version),
     'partyBScript.program': fromHex(payout.buyer.program),

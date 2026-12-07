@@ -12,6 +12,7 @@ import {
   releaseMessageHash,
   type EscrowAgreement,
 } from '../src/lib/escrow/agreement';
+import { DEMO_PANEL } from '../src/constants/arbiters';
 import { escrowProgramHash } from '../src/lib/escrow/provider';
 import { assertOperatorMatches } from '../src/lib/escrow/derive';
 import {
@@ -92,6 +93,7 @@ const makeAgreement = (
     satsSellerArkadePubkey: SELLER_ARKADE,
     fiatBuyerArkadePubkey: BUYER_ARKADE,
     releaseAuthorityPubkey: SELLER_ARKADE,
+    arbiterArkadePubkeys: [...DEMO_PANEL.arbiterArkadePubkeys],
     sellerPayoutAddress: SELLER_ADDRESS,
     buyerPayoutAddress: BUYER_ADDRESS,
     sats: SATS,

@@ -625,6 +625,18 @@ public dispute feed (leaks the parties' evidence).
 **Out of scope for v0.4**: arbiter fees, bonds, appeals, multiple dispute
 rounds, on-chain dispute state, push notifications, and automatic arbitration.
 
+**Implementation state (T104/T105)**: the production contract already has the
+three `resolve` branches (new `programHash`
+`a210f6b823f5873db4d6142cb83d4e08a5fb879dbf594cbb516948868b0a751f`), and the
+agreement is now version 2: it pins the sorted panel, the resolve text, its
+hash, and the double hash the contract compares. The panel is validated as
+sorted, unique, exactly three, and disjoint from both parties. Storage migration
+3 adds the redundant columns and `arbiter_list_cache`. Until T107/T108 land,
+`take.ts` uses `src/constants/arbiters.ts` (three **deterministic toy keys**
+derived from `sha256("arkade-p2p:demo-arbiter:v1:<n>")`): fine for mutinynet,
+worthless as protection, and to be replaced by the curated list before any
+serious use.
+
 ## Open validation checklist
 
 - [x] Compile `escrow.ark` with `@arkade-os/compiler` 0.1.1 and SDK 0.5.15.

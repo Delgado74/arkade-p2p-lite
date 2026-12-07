@@ -39,13 +39,16 @@ describe('compiled escrow program', () => {
     expect(createHash('sha256').update(raw).digest('hex')).toBe(meta.programHash);
   });
 
-  it('exposes exactly the three covenant paths', () => {
+  it('exposes the release, cancel, exit, and three resolve paths', () => {
     const program = reviveProgram(readJson('escrow.program.json')) as {
       functions: Record<string, unknown>;
     };
     expect(Object.keys(program.functions).sort()).toEqual([
       'cancel',
       'complete',
+      'resolve1',
+      'resolve2',
+      'resolve3',
       'unilateral',
     ]);
   });
@@ -60,7 +63,11 @@ describe('compiled escrow program', () => {
         'partyAPk',
         'partyBPk',
         'oraclePk',
+        'arbiter1Pk',
+        'arbiter2Pk',
+        'arbiter3Pk',
         'oracleMessageHash',
+        'resolveMessageHash',
         'partyAScript.program',
         'partyAScript.version',
         'partyBScript.program',

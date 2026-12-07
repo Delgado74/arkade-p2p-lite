@@ -48,6 +48,7 @@ describe('migrations', () => {
       'processed_events',
       'outbox',
       'cursors',
+      'arbiter_list_cache',
     ]) {
       expect(sql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);
     }
