@@ -16,7 +16,8 @@
     "compile:escrow": "node scripts/compile-escrow.mjs",
     "spike:escrow": "node scripts/spike-escrow.mjs",
     "compile:spike": "node scripts/compile-spike.mjs",
-    "spike:arbiter": "node scripts/spike-arbiter.mjs"
+    "spike:arbiter": "node scripts/spike-arbiter.mjs",
+    "publish:arbiters": "node scripts/publish-arbiters.mjs"
   },
   "dependencies": {
     "@arkade-os/sdk": "0.5.15",

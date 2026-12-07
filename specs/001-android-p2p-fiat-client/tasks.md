@@ -326,7 +326,7 @@ project backend.
 - [x] T104 [US10] Add the three `resolve` branches to `contracts/escrow.ark`, bind the resolve digest to trade id, party keys, and sats, recompile, and bump `programHash`/`runtimeProgramHash`. Add program tests for the new functions. `resolve1..3`, `programHash a210f6b8…751f`.
 - [x] T105 [US10] Add the panel and resolve fields to the escrow agreement and its canonical form, with guards so both peers reject a mismatched panel. Version 2, migration 003, demo panel until T107.
 - [x] T106 [US10] Implement the arbiter attestation build/parse/verify module and its tests (wrong `d`, wrong key, wrong network, bad signature, future `since`). `arkade-p2p-lite/src/lib/arbiters/attestation.ts`, `test/attestation.test.ts`.
-- [ ] T107 [US10] Implement the signed-list fetch, verification, monotonic version, cache, and embedded fallback. `arkade-p2p-lite/src/lib/arbiters/list.ts`.
+- [x] T107 [US10] Implement the signed-list fetch, verification, monotonic version, cache, and embedded fallback. `arkade-p2p-lite/src/lib/arbiters/list.ts`, `test/arbiter-list.test.ts`, `scripts/publish-arbiters.mjs`.
 - [ ] T108 [US10] Publish the three `["arbiter", npub, arkadePubkey]` tags in orders and verify them before take; refuse out-of-list, duplicated, or unattested members. `src/lib/orders`, `src/app/take`, `src/lib/trade`.
 - [ ] T109 [US10] Implement the dispute envelope and NIP-17 delivery to each arbiter, plus the `dispute_resolved` notification. `arkade-p2p-lite/src/lib/dispute/index.ts`, `src/lib/nostr/client.ts`.
 - [ ] T110 [US10] Add arbiter mode: gate it by list membership, verify on the operator that the escrow is funded, and show the queue ordered by remaining time. `arkade-p2p-lite/src/app/arbiter.tsx`.

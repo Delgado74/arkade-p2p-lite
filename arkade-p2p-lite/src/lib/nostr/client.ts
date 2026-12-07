@@ -25,6 +25,7 @@ import {
   buildAttestationEvent,
   type AttestationInput,
 } from '../arbiters/attestation';
+import { ARBITER_LIST_D, ARBITER_LIST_KIND } from '../../constants/arbiters';
 
 export type OrderEventTemplate = OrderInput & { id: string };
 
@@ -121,6 +122,20 @@ export function createNostrClient(options: {
           '#d': [arkadePubkey],
           '#t': [ATTESTATION_TAG],
           limit: 50,
+        },
+        { maxWait: 6_000 }
+      );
+    },
+
+    /** Descarga las listas curadas publicadas por el mantenedor. */
+    async fetchArbiterLists(): Promise<Event[]> {
+      ensureOpen();
+      return pool.querySync(
+        relays,
+        {
+          kinds: [ARBITER_LIST_KIND],
+          '#d': [ARBITER_LIST_D],
+          limit: 10,
         },
         { maxWait: 6_000 }
       );

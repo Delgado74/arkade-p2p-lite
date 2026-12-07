@@ -401,8 +401,8 @@ can cancel after the timeout.
 ### Functional Requirements - Arbitration (v0.4)
 
 - **FR-040**: Every published order MUST carry exactly three arbiters as
-  `["arbiter", npub, arkadePubkey]` tags, and the escrow agreement MUST pin the
-  same three keys in a canonical order.
+  `["arbiter", pubkeyHex, arkadePubkey]` tags, and the escrow agreement MUST pin
+  the same three keys in a canonical order.
 - **FR-041**: Before taking an order, the client MUST verify each arbiter's
   attestation (kind, `d`, `t`, `n`, signature, event id, and key equality) and
   MUST refuse the order when any member is outside the curated list, duplicated,

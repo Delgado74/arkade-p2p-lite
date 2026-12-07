@@ -564,7 +564,8 @@ different escrow that reuses the trade id. The release digest stays as it is
 because the seller's `complete` can only ever pay the buyer of that same
 contract.
 
-**Order tags**: three `["arbiter", npub, arkadePubkey]` tags in NIP-69 kind
+**Order tags**: three `["arbiter", pubkeyHex, arkadePubkey]` tags (hex, like every
+other key in the protocol; the UI renders the npub form) in NIP-69 kind
 `38383`. The agreement sorts the three keys ascending and pins them, so both
 peers derive the same address and the same `parametersHash`.
 
@@ -580,8 +581,8 @@ attestation proves **control of the npub over that Arkade key**, not honesty.
 signed by the maintainer npub baked into the APK. Content:
 
 ```json
-{"version":3,"updatedAt":1796600000,
- "members":[{"npub":"npub1…","arkadePubkey":"ab12…","name":"Ana"}]}
+{"version":3,"updatedAt":1796600000,"network":"mutinynet",
+ "members":[{"pubkey":"7e93…","arkadePubkey":"7e93…","name":"Ana"}]}
 ```
 
 Rules: exactly three members; `version` must be greater than the cached one
@@ -648,6 +649,19 @@ The account screen has a "Modo árbitro" card that publishes the attestation and
 shows its event id; republishing after a key rotation creates a new addressable
 event under the new `d` and leaves the old one verifiable. The maintainer npub
 that will sign the curated list is pinned in `src/constants/arbiters.ts`.
+
+**Implementation state (T107)**: `src/lib/arbiters/list.ts` builds and verifies
+kind `38386` with the same rules as the spec (kind, recomputed id, signature,
+maintainer, `d`, `t`, `n`, exactly three unique members, bounded names, future
+`updatedAt` rejected). `pickLatestArbiterList` keeps the highest version;
+`chooseArbiterList` refuses a fetched version that does not exceed the cache
+(rollback) and falls back to the cache and then to the embedded list;
+`resolveArbiterList` never throws on network failure. Migration 3's
+`arbiter_list_cache` stores the last good list. `scripts/publish-arbiters.mjs`
+(`npm run publish:arbiters`) signs the three demo attestations with their
+deterministic keys and the list with `ARBITER_LIST_NSEC` from the environment;
+the nsec is never printed. Use `--dry-run` to inspect the events and `--version`
+to raise the monotonic version.
 
 ## Open validation checklist
 

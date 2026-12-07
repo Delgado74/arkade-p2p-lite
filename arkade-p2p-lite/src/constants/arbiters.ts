@@ -1,23 +1,71 @@
 /**
- * Panel de demostración de v0.4 (T104/T105). Sustituye temporalmente a la
- * lista firmada de árbitros (T107) y a las etiquetas de la orden (T108).
+ * Árbitros de demostración de v0.4.
  *
  * Las tres claves se derivan de:
- *   sha256("arkade-p2p:demo-arbiter:v1:1")
- *   sha256("arkade-p2p:demo-arbiter:v1:2")
- *   sha256("arkade-p2p:demo-arbiter:v1:3")
- * y se ordenan de forma ascendente, como exige el acuerdo.
+ *   sha256("arkade-p2p:demo-arbiter:v1:1")   → Ana
+ *   sha256("arkade-p2p:demo-arbiter:v1:2")   → Braulio
+ *   sha256("arkade-p2p:demo-arbiter:v1:3")   → Carmen
  *
- * Al ser reproducibles por cualquiera, este panel NO ofrece protección real:
- * es solo para mutinynet y para pruebas. La lista curada lo reemplaza antes de
- * cualquier uso serio.
+ * En cada una, la clave Nostr y la clave Arkade son la misma clave x-only; la
+ * atestación ata el npub a sí mismo, que es válido pero redundante. Al ser
+ * reproducibles por cualquiera, este panel NO ofrece protección real: es solo
+ * para mutinynet, para el tutorial y para el E2E. La lista curada lo reemplaza
+ * antes de cualquier uso serio.
  */
+export type DemoArbiter = {
+  name: string;
+  pubkey: string;
+  arkadePubkey: string;
+};
+
+export const DEMO_ARBITERS: readonly DemoArbiter[] = [
+  {
+    name: 'Braulio',
+    pubkey:
+      '6d595fcda27dd69278feb6b1ac5411d1f09fdee492d60e91ce4bd17ffa4dcb79',
+    arkadePubkey:
+      '6d595fcda27dd69278feb6b1ac5411d1f09fdee492d60e91ce4bd17ffa4dcb79',
+  },
+  {
+    name: 'Ana',
+    pubkey:
+      '7e937ad333d818b0752dc109db5fa3ca706d71c852d60173e4698c8c88c41dc5',
+    arkadePubkey:
+      '7e937ad333d818b0752dc109db5fa3ca706d71c852d60173e4698c8c88c41dc5',
+  },
+  {
+    name: 'Carmen',
+    pubkey:
+      'd085f4ac037b15d67d7ff9c90831671b293a5f26a99e31a4c3dcb895a0b58720',
+    arkadePubkey:
+      'd085f4ac037b15d67d7ff9c90831671b293a5f26a99e31a4c3dcb895a0b58720',
+  },
+] as const;
+
+/** Claves del panel en orden ascendente, como las exige el acuerdo. */
 export const DEMO_PANEL = {
   arbiterArkadePubkeys: [
     '6d595fcda27dd69278feb6b1ac5411d1f09fdee492d60e91ce4bd17ffa4dcb79',
     '7e937ad333d818b0752dc109db5fa3ca706d71c852d60173e4698c8c88c41dc5',
     'd085f4ac037b15d67d7ff9c90831671b293a5f26a99e31a4c3dcb895a0b58720',
   ] as [string, string, string],
+} as const;
+
+/** Kind y dirección del evento de lista firmada (v0.4). */
+export const ARBITER_LIST_KIND = 38386;
+export const ARBITER_LIST_D = 'arkade-p2p:arbiters:mutinynet';
+export const ARBITER_LIST_TAG = 'arkade-p2p-arbiters';
+
+/**
+ * Lista de respaldo embebida en el APK. Se usa cuando no hay red y no existe
+ * caché. No lleva firma: la confianza viene del binario, igual que la npub del
+ * mantenedor. Su `version` es la mínima; cualquier lista firmada válida la
+ * reemplaza.
+ */
+export const EMBEDDED_ARBITER_LIST = {
+  version: 1,
+  updatedAt: 1_765_000_000,
+  members: DEMO_ARBITERS,
 } as const;
 
 /**
