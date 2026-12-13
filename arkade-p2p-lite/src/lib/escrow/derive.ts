@@ -31,8 +31,14 @@ export type EscrowPayouts = {
  */
 export function escrowPayouts(agreement: EscrowAgreement): EscrowPayouts {
   return {
-    seller: payoutScriptFromAddress(agreement.sellerPayoutAddress),
-    buyer: payoutScriptFromAddress(agreement.buyerPayoutAddress),
+    seller: payoutScriptFromAddress(
+      agreement.sellerPayoutAddress,
+      agreement.operatorServerKey
+    ),
+    buyer: payoutScriptFromAddress(
+      agreement.buyerPayoutAddress,
+      agreement.operatorServerKey
+    ),
     exit: BigInt(
       timelockToSequence({
         type: 'seconds',

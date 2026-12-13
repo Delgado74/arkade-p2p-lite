@@ -38,10 +38,14 @@ Terminal states: `released`, `refunded`, `cancelled`.
 - `funded` requires the actual escrow output amount to equal `sats` and the
   output script to equal the contract script.
 - `fiat_sent` carries no signature and changes no funds.
-- `released` requires a valid `complete` transaction id and a payout to the
-  buyer's payout script.
-- `refunded` requires the current time to be at or above `timeoutAt` and a
-  valid `cancel` transaction id that pays the seller.
+- `released` requires a valid `complete` (or arbiter `resolve1..3`) transaction
+  id AND verifying against the operator index that the escrow output is no
+  longer unspent.
+- `refunded` requires the current time to be at or above `timeoutAt`, a valid
+  `cancel` transaction id, AND verifying against the operator index that the
+  escrow output is no longer unspent.
+- `escrow_derived -> cancelled` MUST check the operator index first and reject
+  cancellation if funding has already arrived.
 - After `timeoutAt`, both `complete` and `cancel` are valid. The first valid
   spend accepted by the operator's emulator wins. The UI MUST show this warning.
 - A `fiat_sent` trade may still be refunded after `timeoutAt`. This is the

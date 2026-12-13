@@ -139,6 +139,16 @@ export async function handleRefundedEnvelope(
 
   if (ensureTransition(trade.status, 'refunded') === 'noop') return trade;
 
+  const stored = await getAgreement(ctx.db, trade.id);
+  if (stored) {
+    const outputs = await readEscrowOutputs(ctx.client, stored.agreement);
+    if (findExactOutput(outputs, stored.agreement.sats)) {
+      throw new Error(
+        'El escrow todavía tiene los sats sin gastar; el reembolso no está confirmado.'
+      );
+    }
+  }
+
   const stamp = nowIso();
   await updateTrade(ctx.db, trade.id, {
     status: 'refunded',

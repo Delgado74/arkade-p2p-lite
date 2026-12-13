@@ -20,7 +20,9 @@ import {
   verifyEvent,
   type Event,
 } from 'nostr-tools';
+import { schnorr } from '@noble/curves/secp256k1.js';
 import { NETWORK } from '../../constants/network';
+import { fromHex, sha256Hex } from '../crypto/hash';
 import { hex64Schema, xOnlyPubkeySchema } from '../validation/schemas';
 
 export const ATTESTATION_KIND = 38385;
@@ -30,12 +32,29 @@ export const MAX_CLOCK_SKEW_SECONDS = 300;
 export const MAX_STATEMENT_LENGTH = 280;
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const SCHNORR_SIG_HEX = /^[0-9a-f]{128}$/;
+
+/**
+ * Digest que la clave Arkade del árbitro firma para demostrar control real
+ * sobre `arkadePubkey` (proof of possession cruzada con su `npub`).
+ */
+export function arbiterBindingDigest(
+  nostrPubkey: string,
+  network: string = NETWORK.name
+): string {
+  return sha256Hex(`arkade-p2p:arbiter-bind:${nostrPubkey}:${network}`);
+}
 
 export type AttestationInput = {
   arkadePubkey: string;
   /** Por defecto, el momento de publicación. */
   since?: number;
   statement?: string;
+  /**
+   * Firma BIP340 Schnorr (128 hex) hecha con `arkadePubkey` sobre los 32 bytes
+   * de `arbiterBindingDigest(nostrPubkey, network)`.
+   */
+  arkadeSignature?: string;
 };
 
 export type Attestation = {
@@ -47,6 +66,8 @@ export type Attestation = {
   since: number;
   statement: string;
   createdAt: number;
+  /** Verdadero si el evento incluye una firma válida de `arkadePubkey`. */
+  arkadeProofVerified: boolean;
 };
 
 export type AttestationExpectation = {
@@ -55,6 +76,8 @@ export type AttestationExpectation = {
   /** Clave Arkade que la orden atribuye a ese árbitro. */
   arkadePubkey?: string;
   now?: number;
+  /** Si es true, rechaza atestaciones sin prueba criptográfica de `arkadePubkey`. */
+  requireArkadeProof?: boolean;
 };
 
 const isPositiveInt = (value: unknown): value is number =>
@@ -87,16 +110,25 @@ export function buildAttestationEvent(
   if (CONTROL_CHARS.test(statement)) {
     throw new Error('La declaración contiene caracteres de control.');
   }
+  let arkadeSignature: string | undefined;
+  if (input.arkadeSignature !== undefined) {
+    if (!SCHNORR_SIG_HEX.test(input.arkadeSignature)) {
+      throw new Error('`arkadeSignature` debe ser una firma Schnorr de 128 hex.');
+    }
+    arkadeSignature = input.arkadeSignature;
+  }
+  const payload: Record<string, unknown> = {
+    arkadePubkey,
+    network: NETWORK.name,
+    since,
+    statement,
+    ...(arkadeSignature ? { arkadeSignature } : {}),
+  };
   return finalizeEvent(
     {
       kind: ATTESTATION_KIND,
       created_at: createdAt,
-      content: JSON.stringify({
-        arkadePubkey,
-        network: NETWORK.name,
-        since,
-        statement,
-      }),
+      content: JSON.stringify(payload),
       tags: [
         ['d', arkadePubkey],
         ['t', ATTESTATION_TAG],
@@ -145,6 +177,7 @@ export function parseAttestationEvent(
       network,
       since,
       statement,
+      arkadeSignature,
     } = content as Record<string, unknown>;
     if (typeof arkadePubkey !== 'string' || arkadePubkey !== d) return null;
     if (!xOnlyPubkeySchema.safeParse(arkadePubkey).success) return null;
@@ -157,6 +190,23 @@ export function parseAttestationEvent(
       return null;
     }
     if (CONTROL_CHARS.test(trimmed)) return null;
+
+    let arkadeProofVerified = false;
+    if (arkadeSignature !== undefined) {
+      if (typeof arkadeSignature !== 'string' || !SCHNORR_SIG_HEX.test(arkadeSignature)) {
+        return null;
+      }
+      const digest = fromHex(arbiterBindingDigest(event.pubkey, network));
+      const valid = schnorr.verify(
+        fromHex(arkadeSignature),
+        digest,
+        fromHex(arkadePubkey)
+      );
+      if (!valid) return null;
+      arkadeProofVerified = true;
+    } else if (expected.requireArkadeProof) {
+      return null;
+    }
 
     const now = expected.now ?? Math.floor(Date.now() / 1000);
     if (since > now + MAX_CLOCK_SKEW_SECONDS) return null;
@@ -176,6 +226,7 @@ export function parseAttestationEvent(
       since,
       statement: trimmed,
       createdAt: event.created_at,
+      arkadeProofVerified,
     };
   } catch {
     return null;

@@ -1,6 +1,7 @@
 /**
- * Acuerdo de escrow v1: los parámetros exactos que ambos pares deben derivar.
- * Un solo campo distinto cambia el hash y debe bloquear el fondeo.
+ * Acuerdo de escrow v2 (con panel de 3 árbitros 1-de-3): los parámetros
+ * exactos que ambos pares deben derivar. Un solo campo distinto cambia el hash
+ * y debe bloquear el fondeo.
  */
 import { z } from 'zod';
 import { NETWORK } from '../../constants/network';

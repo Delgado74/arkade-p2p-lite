@@ -1,9 +1,12 @@
 import { generateSecretKey, getPublicKey, type Event } from 'nostr-tools';
+import { schnorr } from '@noble/curves/secp256k1.js';
+import { fromHex, toHex } from '../src/lib/crypto/hash';
 import {
   ATTESTATION_KIND,
   ATTESTATION_TAG,
   DEFAULT_STATEMENT,
   MAX_STATEMENT_LENGTH,
+  arbiterBindingDigest,
   buildAttestationEvent,
   parseAttestationEvent,
 } from '../src/lib/arbiters/attestation';
@@ -163,5 +166,44 @@ describe('arbiter attestation', () => {
     });
     expect(parsed?.arkadePubkey).toBe(next);
     expect(parsed?.eventId).not.toBe(event().id);
+  });
+
+  it('verifies cross-key proof of possession when arkadeSignature is provided', () => {
+    const arkadeSecret = generateSecretKey();
+    const arkadePubkey = toHex(schnorr.getPublicKey(arkadeSecret));
+    const digest = fromHex(arbiterBindingDigest(arbiter.pubkey));
+    const arkadeSignature = toHex(schnorr.sign(digest, arkadeSecret));
+
+    const withProof = buildAttestationEvent(
+      { arkadePubkey, arkadeSignature },
+      arbiter.secret,
+      NOW
+    );
+    const parsed = parseAttestationEvent(withProof, {
+      arbiterPubkey: arbiter.pubkey,
+      arkadePubkey,
+      now: NOW,
+      requireArkadeProof: true,
+    });
+    expect(parsed?.arkadeProofVerified).toBe(true);
+
+    // Sin prueba falla si se exige requireArkadeProof.
+    const withoutProof = buildAttestationEvent(
+      { arkadePubkey },
+      arbiter.secret,
+      NOW
+    );
+    expect(
+      parseAttestationEvent(withoutProof, { now: NOW, requireArkadeProof: true })
+    ).toBeNull();
+
+    // Con firma hecha por otra clave Arkade falla siempre.
+    const wrongSig = toHex(schnorr.sign(digest, outsider.secret));
+    const forged = buildAttestationEvent(
+      { arkadePubkey, arkadeSignature: wrongSig },
+      arbiter.secret,
+      NOW
+    );
+    expect(parseAttestationEvent(forged, { now: NOW })).toBeNull();
   });
 });

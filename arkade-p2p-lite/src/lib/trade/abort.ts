@@ -7,6 +7,7 @@
  * orden del libro. Con sats fondeados se usa `cancelEscrow` tras el timeout.
  */
 import {
+  getAgreement,
   getOrder,
   getTrade,
   getTradeByOrder,
@@ -15,6 +16,7 @@ import {
   updateTrade,
   type TradeRow,
 } from '../storage/repositories';
+import { findExactOutput, readEscrowOutputs } from '../escrow/verifyFunding';
 import {
   cancelBodySchema,
   tradeEnvelopeSchema,
@@ -91,6 +93,22 @@ export async function cancelOrder(
   await closeOrder(ctx, orderId, 'canceled');
 }
 
+async function assertNoEscrowFunding(
+  ctx: TradeContext,
+  trade: TradeRow
+): Promise<void> {
+  if (trade.status !== 'escrow_derived') return;
+  if (!ctx.client || typeof ctx.client.contract !== 'function') return;
+  const stored = await getAgreement(ctx.db, trade.id);
+  if (!stored) return;
+  const outputs = await readEscrowOutputs(ctx.client, stored.agreement);
+  if (findExactOutput(outputs, stored.agreement.sats)) {
+    throw new Error(
+      'El escrow ya tiene sats en el operador. Recuperarlos requiere el timeout del contrato.'
+    );
+  }
+}
+
 /**
  * Aborta un comercio sin sats en el escrow. Cualquiera de las dos partes puede
  * hacerlo y la contraparte recibe el aviso por DM; la cadena no se toca.
@@ -111,6 +129,7 @@ export async function cancelUnfundedTrade(
       'El escrow ya tiene sats. Recuperarlos requiere el timeout del contrato.'
     );
   }
+  await assertNoEscrowFunding(ctx, trade);
 
   const stamp = nowIso();
   await updateTrade(ctx.db, trade.id, { status: 'cancelled' });
@@ -150,6 +169,7 @@ export async function handleCancelEnvelope(
   if (!isUnfunded(trade)) {
     throw new Error('El comercio ya tiene sats en el escrow.');
   }
+  await assertNoEscrowFunding(ctx, trade);
 
   const stamp = nowIso();
   await updateTrade(ctx.db, trade.id, { status: 'cancelled' });

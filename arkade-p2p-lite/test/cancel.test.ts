@@ -304,9 +304,15 @@ describe('US4 timeout and cancel', () => {
 
   it('applies a refund notice once and rejects a foreign author', async () => {
     const { db } = await setup({ status: 'fiat_sent' });
-    const ctx = contextFor({
+    const unspentCtx = contextFor({
       db,
       client: makeClient([coin(SATS)]),
+      nostr: makeNostr().client,
+      wallet: makeWallet(BUYER_NOSTR, BUYER_ARKADE),
+    });
+    const ctx = contextFor({
+      db,
+      client: makeClient([]),
       nostr: makeNostr().client,
       wallet: makeWallet(BUYER_NOSTR, BUYER_ARKADE),
     });
@@ -323,6 +329,15 @@ describe('US4 timeout and cancel', () => {
         escrowAddress: SELLER_ADDRESS,
       },
     });
+    // Si el escrow todavía tiene la salida sin gastar, el aviso se rechaza.
+    await expect(
+      handleRefundedEnvelope(
+        unspentCtx,
+        envelope,
+        refundedBodySchema.parse(envelope.body)
+      )
+    ).rejects.toThrow(/sin gastar/);
+
     const refunded = await handleRefundedEnvelope(
       ctx,
       envelope,

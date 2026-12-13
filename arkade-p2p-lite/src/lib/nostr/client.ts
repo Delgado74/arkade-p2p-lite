@@ -25,6 +25,10 @@ import {
   buildAttestationEvent,
   type AttestationInput,
 } from '../arbiters/attestation';
+import {
+  buildArbiterListEvent,
+  type ArbiterListInput,
+} from '../arbiters/list';
 import { ARBITER_LIST_D, ARBITER_LIST_KIND } from '../../constants/arbiters';
 
 export type OrderEventTemplate = OrderInput & { id: string };
@@ -139,6 +143,14 @@ export function createNostrClient(options: {
         },
         { maxWait: 6_000 }
       );
+    },
+
+    /** Publica una nueva versión de la lista curada de árbitros (solo mantenedor). */
+    async publishArbiterList(input: ArbiterListInput) {
+      ensureOpen();
+      const event = buildArbiterListEvent(input, options.secretKey);
+      await publish(event);
+      return event;
     },
 
     /** Suscribe al libro público de arkade-p2p. */

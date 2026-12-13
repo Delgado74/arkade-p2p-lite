@@ -14,6 +14,8 @@ import {
 } from '../components/ui';
 import { AppHeader, BottomTabs } from '../components/AppHeader';
 import { CopyRow } from '../components/CopyRow';
+import { arbiterBindingDigest } from '../lib/arbiters/attestation';
+import { fromHex, toHex } from '../lib/crypto/hash';
 import { shortKey } from '../lib/identity/format';
 import { useSession } from '../lib/session/SessionProvider';
 
@@ -32,8 +34,11 @@ export default function AccountScreen() {
     setAttestation('sending');
     setAttestationError('');
     try {
+      const digest = fromHex(arbiterBindingDigest(wallet.nostr.pubkey));
+      const signature = await wallet.arkade.signMessage(digest, 'schnorr');
       const event = await nostr.publishAttestation({
         arkadePubkey: wallet.arkadePubkey,
+        arkadeSignature: toHex(signature),
       });
       setAttestationId(event.id);
       setAttestation('sent');

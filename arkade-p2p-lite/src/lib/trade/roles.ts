@@ -80,6 +80,7 @@ export function buildTermsEnvelope(input: {
   parametersHash: string;
   timeoutAt: number;
   escrowAddress?: string;
+  arbiterArkadePubkeys?: [string, string, string];
 }): TradeEnvelope {
   return tradeEnvelopeSchema.parse({
     v: 1,
@@ -95,6 +96,33 @@ export function buildTermsEnvelope(input: {
       parametersHash: input.parametersHash,
       timeoutAt: input.timeoutAt,
       ...(input.escrowAddress ? { escrowAddress: input.escrowAddress } : {}),
+      ...(input.arbiterArkadePubkeys
+        ? { arbiterArkadePubkeys: input.arbiterArkadePubkeys }
+        : {}),
+    },
+  });
+}
+
+export function buildEscrowDerivedEnvelope(input: {
+  tradeId: string;
+  orderId: string;
+  from: string;
+  escrowAddress: string;
+  parametersHash: string;
+  programHash: string;
+}): TradeEnvelope {
+  return tradeEnvelopeSchema.parse({
+    v: 1,
+    type: 'trade',
+    tradeId: input.tradeId,
+    orderId: input.orderId,
+    from: input.from,
+    body: {
+      type: 'escrow_derived',
+      tradeId: input.tradeId,
+      escrowAddress: input.escrowAddress,
+      parametersHash: input.parametersHash,
+      programHash: input.programHash,
     },
   });
 }

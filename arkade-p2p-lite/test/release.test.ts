@@ -426,9 +426,15 @@ describe('US3 funding and release', () => {
 
   it('applies a release notice once and ignores a foreign author', async () => {
     const { db } = await setup({ status: 'fiat_sent' });
-    const ctx = contextFor({
+    const unspentCtx = contextFor({
       db,
       client: makeClient([coin(SATS)]),
+      nostr: makeNostr().client,
+      wallet: makeWallet(BUYER_NOSTR, BUYER_ARKADE),
+    });
+    const ctx = contextFor({
+      db,
+      client: makeClient([]),
       nostr: makeNostr().client,
       wallet: makeWallet(BUYER_NOSTR, BUYER_ARKADE),
     });
@@ -445,6 +451,15 @@ describe('US3 funding and release', () => {
         escrowAddress: SELLER_ADDRESS,
       },
     });
+    // Si el escrow todavía tiene la salida sin gastar, el aviso se rechaza.
+    await expect(
+      handleReleasedEnvelope(
+        unspentCtx,
+        envelope,
+        releasedBodySchema.parse(envelope.body)
+      )
+    ).rejects.toThrow(/sin gastar/);
+
     const released = await handleReleasedEnvelope(
       ctx,
       envelope,

@@ -127,7 +127,9 @@ export function parseRatingEvent(
     const role = singleTag(event, 'role');
     const outcome = singleTag(event, 'outcome');
     const txid = singleTag(event, 'txid');
+    const network = singleTag(event, 'network');
     if (!tradeId || !ratee || !role || !outcome || !txid) return null;
+    if (network !== NETWORK.name) return null;
     if (!tagValues(event, 't').includes(RATING_TAG)) return null;
     if (expectedRatee && ratee !== expectedRatee) return null;
     if (event.pubkey === ratee) return null;

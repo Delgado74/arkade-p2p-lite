@@ -164,6 +164,16 @@ export async function handleReleasedEnvelope(
   if (trade.status === 'released') return trade;
   assertTransition(trade.status, 'released');
 
+  const stored = await getAgreement(ctx.db, trade.id);
+  if (stored) {
+    const outputs = await readEscrowOutputs(ctx.client, stored.agreement);
+    if (findExactOutput(outputs, stored.agreement.sats)) {
+      throw new Error(
+        'El escrow todavía tiene los sats sin gastar; la liberación no está confirmada.'
+      );
+    }
+  }
+
   const stamp = nowIso();
   await updateTrade(ctx.db, trade.id, {
     status: 'released',

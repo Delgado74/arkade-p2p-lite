@@ -1,42 +1,36 @@
-# Contract: Escrow Agreement v1
+# Contract: Escrow Agreement v2
 
 **Feature**: [spec.md](../spec.md) | **Plan**: [plan.md](../plan.md)
 
 ## Purpose
 
 Define the exact parameters both peers must derive for the escrow. If any field
-differs, the peers must not fund. Version 1 is a compiled Arkade covenant with
-no independent arbiter.
+differs, the peers must not fund. Version 2 is a compiled Arkade covenant with
+a **1-of-3 curated arbiter panel** (`resolve1`, `resolve2`, `resolve3`) in
+addition to `complete`, `cancel`, and `unilateral`.
 
 ## Contract Source
 
-Version 1 uses the official `Escrow` contract from the Arkade documentation,
-copied byte-for-byte:
-[`/vaults/reference/escrow`](https://docs.arkadeos.com/vaults/reference/escrow).
-It declares `complete`, `cancel`, and `unilateral`. It is compiled at build time
-with `compile` from `@arkade-os/sdk/compiler` and consumed on the device by
-passing the committed `Program` to `client.contract`. **Do not edit the
-contract source.** Any change changes the address and must be published as a
-new escrow version.
+Version 2 compiles `arkade-p2p-lite/contracts/escrow.ark` at build time with
+`compile` from `@arkade-os/sdk/compiler` and consumes the committed `Program` on
+the device via `client.contract`. **Any change to `escrow.ark` changes the
+compiled `programHash` and the derived escrow address**, so it must be published
+as a new escrow version.
 
 ## Roles
 
 | Role | Party | Notes |
 |---|---|---|
-| `partyA` | sats seller | Funds the escrow; receives on `cancel` and on surplus |
-| `partyB` | fiat buyer | Receives `amount` on `complete` |
+| `partyA` | sats seller | Funds the escrow externally; receives on `cancel` and on surplus |
+| `partyB` | fiat buyer | Receives `amount` on `complete` or `resolve1..3` |
 | release authority (`oraclePk`) | sats seller | Signs the trade-specific release attestation |
+| arbiters (`arbiter1Pk..3Pk`) | 3 curated arbiters | Sorted ascending; any ONE arbiter can release to `partyB` via `resolve1..3` |
 | operator | mutinynet operator | Co-signs and settles; its exit delay and server key are pinned |
 | emulator | operator's emulator | Enforces the covenant |
 
-The Arkade documentation calls `partyA` the "buyer" because it funds the escrow
-and receives a refund. In this feature the economic roles are inverted: the
-party that locks sats is the **sats seller**, and the party that receives on
-release is the **fiat buyer**. The mapping above is by fund flow, not by the
-documentation's BTC-side naming.
-
-The release authority is the sats seller, not an independent arbiter. This is
-the v1 no-arbiter model.
+Payout scripts (`partyAScript`, `partyBScript`) are decoded from each party's
+external `tark1...` payout address (`sellerPayoutAddress`, `buyerPayoutAddress`),
+whose embedded `serverPubKey` MUST match `operatorServerKey`.
 
 ## Canonical Parameters
 
@@ -44,7 +38,7 @@ The agreement is a JSON object with these fields, in this order:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "network": "mutinynet",
   "tradeId": "<deterministic-trade-id>",
   "orderId": "<nip69-d-tag>",
@@ -54,6 +48,7 @@ The agreement is a JSON object with these fields, in this order:
   "satsSellerArkadePubkey": "<x-only-hex>",
   "fiatBuyerArkadePubkey": "<x-only-hex>",
   "releaseAuthorityPubkey": "<x-only-hex>",
+  "arbiterArkadePubkeys": ["<x-only-hex>", "<x-only-hex>", "<x-only-hex>"],
   "sellerPayoutAddress": "tark1...",
   "buyerPayoutAddress": "tark1...",
   "sats": 10000,
@@ -61,6 +56,9 @@ The agreement is a JSON object with these fields, in this order:
   "releaseMessageText": "arkade-p2p:release:<tradeId>",
   "releaseMessageHash": "<64-hex: sha256(utf8(releaseMessageText))>",
   "oracleMessageHash": "<64-hex: sha256(releaseMessageHash bytes)>",
+  "resolveMessageText": "arkade-p2p:resolve:<tradeId>:<sellerArkadePk>:<buyerArkadePk>:<sats>",
+  "resolveMessageHash": "<64-hex: sha256(utf8(resolveMessageText))>",
+  "resolveOracleHash": "<64-hex: sha256(resolveMessageHash bytes)>",
   "operatorUrl": "https://mutinynet.arkade.sh",
   "emulatorUrl": "https://emulator.mutinynet.arkade.sh",
   "operatorExitDelay": 2048,
@@ -71,7 +69,7 @@ The agreement is a JSON object with these fields, in this order:
 
 Rules:
 
-- `version` MUST be the integer `1`.
+- `version` MUST be the integer `2`.
 - `network` MUST be `mutinynet`.
 - `tradeId` MUST be deterministic from `orderId` and the taker's Nostr pubkey.
   It MUST NOT depend on wall-clock time.
@@ -79,21 +77,22 @@ Rules:
   `contracts/escrow.program.json`, byte-for-byte.
 - `satsSellerArkadePubkey` and `fiatBuyerArkadePubkey` are x-only Arkade keys,
   not Nostr keys.
-- `releaseAuthorityPubkey` MUST equal `satsSellerArkadePubkey` in v1.
-- `sellerPayoutAddress` and `buyerPayoutAddress` MUST use the `tark` HRP.
+- `releaseAuthorityPubkey` MUST equal `satsSellerArkadePubkey`.
+- `arbiterArkadePubkeys` MUST contain 3 distinct x-only Arkade keys sorted in
+  ascending lexicographical order, none of which may equal the seller or buyer
+  Arkade key.
+- `sellerPayoutAddress` and `buyerPayoutAddress` MUST use the `tark` HRP and
+  embed the same `serverPubKey` as `operatorServerKey`.
 - `sats` MUST be an integer >= 500.
 - `timeoutAt` is an absolute Unix timestamp in seconds.
-- `releaseMessageText` MUST be exactly `arkade-p2p:release:<tradeId>`.
-- `releaseMessageHash` MUST be the lowercase hex SHA-256 of the UTF-8 bytes of
-  `releaseMessageText`. It is the 32-byte message the seller signs.
-- `oracleMessageHash` MUST be the lowercase hex SHA-256 of the 32 bytes of
-  `releaseMessageHash`. This is the double hash the contract checks
-  (`sha256(oracleMsg) == oracleMessageHash`).
+- `releaseMessageText` MUST be `arkade-p2p:release:<tradeId>` and
+  `resolveMessageText` MUST be
+  `arkade-p2p:resolve:<tradeId>:<sellerArkadePk>:<buyerArkadePk>:<sats>`.
+- Both `oracleMessageHash` and `resolveOracleHash` use the double SHA-256 rule
+  (`sha256(sha256(utf8(text)))`).
 - `operatorUrl`, `emulatorUrl`, `operatorExitDelay`, and `operatorServerKey`
   MUST match the values resolved from the operator at derivation time.
-- `emulatorKey` MUST equal the network's emulator public key constant. It is
-  pinned for validation and does not enter the address derivation.
-- No fee, bond, or independent arbiter field exists in v1.
+- `emulatorKey` MUST equal the network's emulator public key constant.
 
 ## Canonicalization and Hash
 

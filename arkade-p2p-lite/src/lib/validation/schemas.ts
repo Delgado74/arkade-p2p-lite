@@ -4,6 +4,7 @@
  * forma de un objeto sin pasar por aquí.
  */
 import { z } from 'zod';
+import { getEventHash, verifyEvent, type Event } from 'nostr-tools';
 import {
   MAX_PAYMENT_METHOD_LENGTH,
   MIN_SATS,
@@ -132,6 +133,9 @@ export function parseOrderEvent(
   if (event.kind !== 38383) {
     throw new Error(`Kind inesperado para una orden: ${event.kind}.`);
   }
+  if (getEventHash(event as Event) !== event.id || !verifyEvent(event as Event)) {
+    throw new Error('La firma del evento de orden no es válida.');
+  }
 
   const tags = event.tags
     .filter(item => item.length >= 2)
@@ -229,6 +233,17 @@ export const termsBodySchema = z
     parametersHash: hex64Schema,
     timeoutAt: unixSecondsSchema.optional(),
     escrowAddress: z.string().startsWith('tark1').optional(),
+    arbiterArkadePubkeys: z.array(xOnlyPubkeySchema).length(3).optional(),
+  })
+  .passthrough();
+
+export const escrowDerivedBodySchema = z
+  .object({
+    type: z.literal('escrow_derived'),
+    tradeId: z.string().min(1),
+    escrowAddress: z.string().startsWith('tark1'),
+    parametersHash: hex64Schema,
+    programHash: hex64Schema,
   })
   .passthrough();
 

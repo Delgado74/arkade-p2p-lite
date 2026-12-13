@@ -55,9 +55,26 @@ export function assertPayoutAddress(address: string): string {
 
 /**
  * `ScriptPubKey` que espera el covenant: versión 1 (taproot) y la clave de
- * salida de la dirección como programa.
+ * salida de la dirección como programa. Si se pasa `expectedServerKeyHex`,
+ * rechaza direcciones que pertenezcan a otro operador.
  */
-export function payoutScriptFromAddress(address: string): PayoutScript {
+export function payoutScriptFromAddress(
+  address: string,
+  expectedServerKeyHex?: string
+): PayoutScript {
   const decoded = decodePayoutAddress(address);
+  if (expectedServerKeyHex) {
+    const normalizeXOnly = (hex: string): string => {
+      const lower = hex.toLowerCase();
+      return lower.length === 66 ? lower.slice(2) : lower;
+    };
+    const actual = normalizeXOnly(toHex(decoded.serverPubKey));
+    const expected = normalizeXOnly(expectedServerKeyHex);
+    if (actual !== expected) {
+      throw new Error(
+        'La dirección de cobro pertenece a un operador Arkade distinto al del acuerdo.'
+      );
+    }
+  }
   return { program: toHex(decoded.vtxoTaprootKey), version: 1 };
 }

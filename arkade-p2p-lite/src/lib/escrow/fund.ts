@@ -6,7 +6,7 @@
  * propios; solo comprueba el índice y avisa a la contraparte.
  *
  * Cualquiera de las dos partes puede comprobar el fondeo, así que un DM
- * perdido no bloquea al comprador: ambos ven la misma salida on-chain.
+ * perdido no bloquea al comprador: ambos ven el mismo VTXO offchain en el operador.
  */
 import { assertOperatorMatches, escrowContract } from './derive';
 import {

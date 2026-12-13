@@ -1,3 +1,4 @@
+import { finalizeEvent } from 'nostr-tools';
 import {
   fiatAmountSchema,
   orderInputSchema,
@@ -5,18 +6,20 @@ import {
   paymentMethodSchema,
 } from '../src/lib/validation/schemas';
 
-const HEX = (char: string) => char.repeat(64);
+const SECRET = new Uint8Array(32).fill(9);
 
-const event = (tags: string[][], overrides: Record<string, unknown> = {}) => ({
-  id: HEX('1'),
-  pubkey: HEX('2'),
-  created_at: 1_700_000_000,
-  kind: 38383,
-  tags,
-  content: '',
-  sig: HEX('3').repeat(2),
-  ...overrides,
-});
+const event = (tags: string[][], overrides: Record<string, unknown> = {}) => {
+  const signed = finalizeEvent(
+    {
+      created_at: 1_700_000_000,
+      kind: 38383,
+      tags,
+      content: '',
+    },
+    SECRET
+  );
+  return { ...signed, ...overrides };
+};
 
 const validTags = () => [
   ['d', 'order-1'],
@@ -77,6 +80,11 @@ describe('order parsing', () => {
       tag[0] === 's' ? ['s', 'open'] : tag
     );
     expect(() => parseOrderEvent(event(tags))).toThrow(/Estado/);
+  });
+
+  it('rejects a tampered order event signature', () => {
+    const tampered = event(validTags(), { content: 'forged' });
+    expect(() => parseOrderEvent(tampered, 1_700_000_001)).toThrow(/firma/);
   });
 });
 

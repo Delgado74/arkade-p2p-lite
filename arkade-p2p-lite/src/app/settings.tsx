@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
 import {
@@ -15,7 +15,14 @@ import {
   colors,
 } from '../components/ui';
 import { AppHeader, BottomTabs } from '../components/AppHeader';
+import { MAINTAINER_PUBKEY } from '../constants/arbiters';
+import {
+  embeddedArbiterList,
+  loadCachedArbiterList,
+  type ArbiterList,
+} from '../lib/arbiters/list';
 import { useSession } from '../lib/session/SessionProvider';
+import { getExecutor } from '../lib/storage/db';
 import { errorMessage } from '../lib/errors';
 import { type Currency } from '../lib/validation/schemas';
 
@@ -32,7 +39,7 @@ const LOCK_OPTIONS = [
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { status, hasWallet, settings, updateSettings, lock } = useSession();
+  const { status, hasWallet, wallet, settings, updateSettings, lock } = useSession();
   const [relays, setRelays] = useState(settings.relays.join('\n'));
   const [currency, setCurrency] = useState<Currency>(settings.defaultCurrency);
   const [timeout, setTimeoutValue] = useState(String(settings.tradeTimeoutSeconds));
@@ -40,8 +47,28 @@ export default function SettingsScreen() {
   const [lockMode, setLockMode] = useState<'on' | 'off'>(
     settings.requireUnlock ? 'on' : 'off'
   );
+  const [panel, setPanel] = useState<ArbiterList>(() => embeddedArbiterList());
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (status !== 'unlocked') return;
+    let active = true;
+    void (async () => {
+      try {
+        const db = await getExecutor();
+        const cached = await loadCachedArbiterList(db);
+        if (active && cached) setPanel(cached);
+      } catch {
+        // Conserva la lista embebida.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [status]);
+
+  const isMaintainer = wallet?.nostr.pubkey === MAINTAINER_PUBKEY;
 
   if (status === 'loading') {
     return (
@@ -124,6 +151,24 @@ export default function SettingsScreen() {
           El timeout se fija al crear cada comercio; cambiarlo aquí no altera
           acuerdos ya existentes.
         </Muted>
+      </Card>
+
+      <Card>
+        <Label>Panel de árbitros activo (v{panel.version})</Label>
+        <Muted>
+          {panel.members.map(member => member.name).join(' · ')}
+        </Muted>
+        <Muted>
+          Firmado por el mantenedor (evento Nostr kind 38386). Se usa al derivar
+          nuevos escrows.
+        </Muted>
+        {isMaintainer ? (
+          <Button
+            label="Administrar panel de árbitros"
+            variant="secondary"
+            onPress={() => router.push('/admin-arbiters')}
+          />
+        ) : null}
       </Card>
 
       <ErrorText>{error}</ErrorText>

@@ -1,0 +1,19 @@
+{
+  "members": [
+    {
+      "name": "Braulio",
+      "npub": "npub1d4v4lndz0htfy787k6c6c4q368cflhhyjttqaywwf0ghl7jdedus7clelz",
+      "arkadePubkey": "6d595fcda27dd69278feb6b1ac5411d1f09fdee492d60e91ce4bd17ffa4dcb79"
+    },
+    {
+      "name": "Ana",
+      "npub": "npub106fh45enmqvtqafdcyyakharefcx6uwg2ttqzulydxxgezxyrhzs95xe3w",
+      "arkadePubkey": "7e937ad333d818b0752dc109db5fa3ca706d71c852d60173e4698c8c88c41dc5"
+    },
+    {
+      "name": "Carmen",
+      "npub": "npub16zzlftqr0v2avltll8yssvt8rv5n5hex4x0rrfxrmjuftg94susqeh82dw",
+      "arkadePubkey": "d085f4ac037b15d67d7ff9c90831671b293a5f26a99e31a4c3dcb895a0b58720"
+    }
+  ]
+}

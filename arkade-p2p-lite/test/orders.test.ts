@@ -83,4 +83,18 @@ describe('order reconciliation', () => {
     const { orders } = selectLatestOrders([newer, older], 1_700_000_200);
     expect(orders[0].status).toBe('in-progress');
   });
+
+  it('does not let another maker overwrite an order with the same d tag', () => {
+    const otherSecret = new Uint8Array(32).fill(8);
+    const mine = buildOrderEvent(input('0a1b2c3d'), 'pending', SECRET, 1_700_000_000);
+    const theirs = buildOrderEvent(
+      input('0a1b2c3d'),
+      'canceled',
+      otherSecret,
+      1_700_000_100
+    );
+    const { orders } = selectLatestOrders([mine, theirs], 1_700_000_200);
+    expect(orders).toHaveLength(2);
+    expect(orders.find(o => o.makerPubkey === mine.pubkey)?.status).toBe('pending');
+  });
 });

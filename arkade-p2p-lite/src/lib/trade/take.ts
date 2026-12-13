@@ -8,7 +8,10 @@
  */
 import type { Arkade } from '@arkade-os/sdk';
 import { DEFAULT_OPERATOR_EXIT_DELAY, NETWORK } from '../../constants/network';
-import { DEMO_PANEL } from '../../constants/arbiters';
+import {
+  embeddedArbiterList,
+  loadCachedArbiterList,
+} from '../arbiters/list';
 import { toHex } from '../crypto/hash';
 import {
   buildAgreement,
@@ -36,6 +39,7 @@ import {
 import {
   cancelBodySchema,
   chatBodySchema,
+  escrowDerivedBodySchema,
   fiatSentBodySchema,
   fundedBodySchema,
   refundedBodySchema,
@@ -52,6 +56,7 @@ import { assertSameFingerprint, assertTimeoutWindow } from './guards';
 import type { DerivedTrade, TradeContext } from './context';
 import { handleFiatSentEnvelope } from './fiatSent';
 import {
+  buildEscrowDerivedEnvelope,
   buildTakeEnvelope,
   buildTermsEnvelope,
   tradeIdForOrder,
@@ -79,6 +84,14 @@ function exitDelayFor(client: Arkade): number {
     : Number(client.serverExitDelay);
 }
 
+async function activeArbiterPubkeys(
+  ctx: TradeContext
+): Promise<[string, string, string]> {
+  const list = (await loadCachedArbiterList(ctx.db)) ?? embeddedArbiterList();
+  const sorted = [...list.members.map(member => member.arkadePubkey)].sort();
+  return [sorted[0], sorted[1], sorted[2]];
+}
+
 function buildAgreementFor(
   ctx: TradeContext,
   input: {
@@ -89,6 +102,7 @@ function buildAgreementFor(
     buyerArkadePubkey: string;
     sellerPayoutAddress: string;
     buyerPayoutAddress: string;
+    arbiterArkadePubkeys: [string, string, string];
     timeoutAt: number;
   }
 ): EscrowAgreement {
@@ -104,7 +118,7 @@ function buildAgreementFor(
     satsSellerArkadePubkey: input.sellerArkadePubkey,
     fiatBuyerArkadePubkey: input.buyerArkadePubkey,
     releaseAuthorityPubkey: input.sellerArkadePubkey,
-    arbiterArkadePubkeys: [...DEMO_PANEL.arbiterArkadePubkeys],
+    arbiterArkadePubkeys: input.arbiterArkadePubkeys,
     sellerPayoutAddress: input.sellerPayoutAddress,
     buyerPayoutAddress: input.buyerPayoutAddress,
     sats: input.order.sats,
@@ -303,6 +317,14 @@ export async function handleTakeEnvelope(
       : body.timeoutAt ?? now + ctx.settings.tradeTimeoutSeconds);
   assertTimeoutWindow(timeoutAt, now);
 
+  const arbiterArkadePubkeys: [string, string, string] = existing
+    ? [
+        existing.agreement.arbiterArkadePubkeys[0],
+        existing.agreement.arbiterArkadePubkeys[1],
+        existing.agreement.arbiterArkadePubkeys[2],
+      ]
+    : await activeArbiterPubkeys(ctx);
+
   const agreement = buildAgreementFor(ctx, {
     order,
     tradeId: trade.id,
@@ -311,6 +333,7 @@ export async function handleTakeEnvelope(
     buyerArkadePubkey: isMakerSeller ? body.arkadePubkey : ctx.wallet.arkadePubkey,
     sellerPayoutAddress: isMakerSeller ? makerPayoutAddress : takerPayoutAddress,
     buyerPayoutAddress: isMakerSeller ? takerPayoutAddress : makerPayoutAddress,
+    arbiterArkadePubkeys,
     timeoutAt,
   });
 
@@ -324,6 +347,7 @@ export async function handleTakeEnvelope(
     parametersHash: derived.parametersHash,
     timeoutAt,
     escrowAddress: derived.address,
+    arbiterArkadePubkeys,
   });
   await ctx.nostr.sendDirectMessage(envelope.from, terms);
   const published = await ctx.nostr.publishOrder(orderInputFor(order), 'in-progress');
@@ -364,6 +388,15 @@ export async function handleTermsEnvelope(
     (isMakerSeller ? trade.buyerPayoutAddress : trade.sellerPayoutAddress) ??
       ctx.address
   );
+  const expectedPanel = await activeArbiterPubkeys(ctx);
+  if (body.arbiterArkadePubkeys) {
+    const proposed = [...body.arbiterArkadePubkeys].sort();
+    if (proposed.some((key, index) => key !== expectedPanel[index])) {
+      throw new Error(
+        'El panel de árbitros propuesto por el maker no coincide con la lista curada activa.'
+      );
+    }
+  }
   const agreement = buildAgreementFor(ctx, {
     order,
     tradeId: trade.id,
@@ -372,6 +405,7 @@ export async function handleTermsEnvelope(
     buyerArkadePubkey: isMakerSeller ? ctx.wallet.arkadePubkey : body.arkadePubkey,
     sellerPayoutAddress: isMakerSeller ? makerPayoutAddress : takerPayoutAddress,
     buyerPayoutAddress: isMakerSeller ? takerPayoutAddress : makerPayoutAddress,
+    arbiterArkadePubkeys: expectedPanel,
     timeoutAt,
   });
   await updateTrade(ctx.db, trade.id, {
@@ -398,7 +432,57 @@ export async function handleTermsEnvelope(
       }
     );
   }
-  return persistDerived(ctx, trade, agreement);
+  const persisted = await persistDerived(ctx, trade, agreement);
+  await ctx.nostr.sendDirectMessage(
+    order.makerPubkey,
+    buildEscrowDerivedEnvelope({
+      tradeId: trade.id,
+      orderId: order.id,
+      from: self,
+      escrowAddress: persisted.address,
+      parametersHash: persisted.parametersHash,
+      programHash: agreement.programHash,
+    })
+  );
+  return persisted;
+}
+
+/**
+ * Recibe la confirmación `escrow_derived` de la contraparte y comprueba que
+ * ambos derivaron exactamente la misma dirección, parámetros y programa.
+ */
+export async function handleEscrowDerivedEnvelope(
+  ctx: TradeContext,
+  envelope: TradeEnvelope,
+  body: ReturnType<typeof escrowDerivedBodySchema.parse>
+): Promise<TradeRow> {
+  const trade = await getTrade(ctx.db, envelope.tradeId);
+  if (!trade || trade.orderId !== envelope.orderId) {
+    throw new Error('Comercio desconocido.');
+  }
+  if (
+    envelope.from !== trade.satsSellerPubkey &&
+    envelope.from !== trade.fiatBuyerPubkey
+  ) {
+    throw new Error('La confirmación de escrow no viene de una de las partes.');
+  }
+  const stored = await getAgreement(ctx.db, trade.id);
+  if (!stored) {
+    throw new Error('El comercio todavía no tiene un acuerdo derivado.');
+  }
+  assertSameFingerprint(
+    {
+      address: stored.address,
+      parametersHash: stored.parametersHash,
+      programHash: stored.agreement.programHash,
+    },
+    {
+      address: body.escrowAddress,
+      parametersHash: body.parametersHash,
+      programHash: body.programHash,
+    }
+  );
+  return trade;
 }
 
 /**
@@ -429,6 +513,10 @@ export async function processIncomingEnvelope(
     case 'terms': {
       const body = termsBodySchema.parse(envelope.data.body);
       return handleTermsEnvelope(ctx, envelope.data, body);
+    }
+    case 'escrow_derived': {
+      const body = escrowDerivedBodySchema.parse(envelope.data.body);
+      return handleEscrowDerivedEnvelope(ctx, envelope.data, body);
     }
     case 'funded': {
       const body = fundedBodySchema.parse(envelope.data.body);

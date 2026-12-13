@@ -40,6 +40,7 @@ import {
 import { applyIncomingEvent } from '../trade/events';
 import { reconcileTrades } from '../trade/recovery';
 import { flushOutbox, persistSignedEvent } from '../nostr/outbox';
+import { resolveArbiterList } from '../arbiters/list';
 
 export type SessionStatus = 'loading' | 'locked' | 'unlocked';
 
@@ -151,6 +152,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // los errores de red quedan en el resumen, sin loguear secretos.
         void (async () => {
           await flushOutbox({ db, nostr });
+          await resolveArbiterList(db, () => nostr.fetchArbiterLists());
           await reconcileTrades({
             db,
             client: arkade.client,
@@ -161,6 +163,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             arkadeWallet: arkade.wallet,
           });
         })().catch(() => undefined);
+      } else {
+        void resolveArbiterList(db, () => nostr.fetchArbiterLists()).catch(
+          () => undefined
+        );
       }
     },
     []

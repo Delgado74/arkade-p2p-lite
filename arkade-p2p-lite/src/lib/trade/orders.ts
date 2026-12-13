@@ -32,9 +32,12 @@ export function selectLatestOrders(
   for (const candidate of events) {
     try {
       const order = parseOrderEvent(candidate, nowSeconds);
-      const previous = latest.get(order.id);
+      // Clave NIP-33: (makerPubkey, d) impide que un tercero sobrescriba la
+      // orden de otro maker reutilizando el mismo tag `d`.
+      const key = `${order.makerPubkey}:${order.id}`;
+      const previous = latest.get(key);
       if (!previous || order.createdAt >= previous.createdAt) {
-        latest.set(order.id, order);
+        latest.set(key, order);
       }
     } catch {
       skipped += 1;

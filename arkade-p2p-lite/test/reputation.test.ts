@@ -90,6 +90,17 @@ describe('rating event', () => {
     const event = buildRatingEvent(input(), rater.secret, 1000);
     expect(parseRatingEvent(event, other.pubkey)).toBeNull();
   });
+
+  it('rejects ratings from another network', () => {
+    const event = buildRatingEvent(input(), rater.secret, 1000);
+    const wrongNet = {
+      ...event,
+      tags: event.tags.map(tag =>
+        tag[0] === 'network' ? ['network', 'bitcoin'] : tag
+      ),
+    };
+    expect(parseRatingEvent(wrongNet, ratee.pubkey)).toBeNull();
+  });
 });
 
 describe('rating summary', () => {

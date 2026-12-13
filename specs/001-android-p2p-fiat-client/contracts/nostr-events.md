@@ -103,13 +103,14 @@ Rules:
 | `body.type` | Direction | Required fields |
 |---|---|---|
 | `take` | taker -> maker | `nostrPubkey`, `arkadePubkey`, `payoutAddress`, `acceptedTerms`, optional `timeoutAt` when the taker is the sats seller |
-| `terms` | maker -> taker | `tradeId`, `arkadePubkey`, `payoutAddress`, `parametersHash`, `timeoutAt`, optional `escrowAddress` |
-| `escrow_derived` | both | `escrowAddress`, `parametersHash`, `programHash` |
-| `funded` | seller -> buyer | `fundingTxid`, `escrowAddress`, `sats` |
-| `fiat_sent` | buyer -> seller | `sentAt`, `paymentReference` (optional free text) |
-| `released` | seller -> buyer | `releaseTxid` |
-| `refunded` | seller -> buyer | `cancelTxid` |
-| `cancel` | both, before funding | `reason` |
+| `terms` | maker -> taker | `tradeId`, `arkadePubkey`, `payoutAddress`, `parametersHash`, `timeoutAt`, optional `escrowAddress`, optional `arbiterArkadePubkeys` (3 sorted x-only keys) |
+| `escrow_derived` | taker -> maker | `tradeId`, `escrowAddress`, `parametersHash`, `programHash` |
+| `funded` | seller -> buyer | `tradeId`, `fundingTxid`, `escrowAddress`, `sats` |
+| `fiat_sent` | buyer -> seller | `tradeId`, `fiatAmount`, `currency`, `paymentMethod` |
+| `released` | seller -> buyer | `tradeId`, `releaseTxid`, optional `escrowAddress` |
+| `refunded` | seller -> buyer | `tradeId`, `cancelTxid`, optional `escrowAddress` |
+| `cancel` | both, before funding | `tradeId`, optional `reason` |
+| `chat` | both | `tradeId`, `text` |
 
 `take` and `terms` establish the roles:
 
@@ -156,3 +157,20 @@ funding.
 - Deduplicate by outer event id and by inner rumor id.
 - Reconnect with backoff and surface relay health in settings.
 - Do not log decrypted DM content.
+- Deduplicate NIP-69 orders by `(makerPubkey, d)` (NIP-33 addressable key) and
+  verify both `getEventHash` and `verifyEvent` before accepting any order.
+
+## Governance & Trust Events (v2)
+
+- **Reputation (`kind 38384`)**: addressable by `d = tradeId`, `p = ratee`,
+  `t = arkade-p2p-rating`, `network = mutinynet`, `role`, `outcome`, `txid`.
+  Clients MUST verify event hash, signature, `network`, and reject self-ratings.
+- **Arbiter Attestation (`kind 38385`)**: addressable by `d = arkadePubkey`,
+  `t = arkade-p2p-arbiter`, `n = mutinynet`. Content carries `arkadePubkey`,
+  `network`, `since`, `statement`, and `arkadeSignature` (BIP340 Schnorr
+  signature by `arkadePubkey` over `sha256("arkade-p2p:arbiter-bind:<nostrPubkey>:<network>")`)
+  proving cross-key control.
+- **Curated Arbiter List (`kind 38386`)**: addressable by
+  `d = arkade-p2p:arbiters:mutinynet`, `t = arkade-p2p-arbiters`,
+  `n = mutinynet`, signed by the pinned `MAINTAINER_PUBKEY`. Clients reject any
+  version `<=` their cached version (anti-rollback).

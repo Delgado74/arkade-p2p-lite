@@ -1,15 +1,23 @@
-// Publica el panel de árbitros de demostración y la lista curada firmada.
+// Publica la lista curada de árbitros (kind 38386) firmada por el mantenedor.
 //
-//   ARBITER_LIST_NSEC=nsec1... node scripts/publish-arbiters.mjs --version 3
-//   ... --dry-run          no publica, solo imprime los eventos
-//   ... --relay wss://...  añade un relay
+// Con árbitros reales desde un archivo JSON:
+//   ARBITER_LIST_NSEC=nsec1... node scripts/publish-arbiters.mjs --file scripts/arbiters.example.json --version 2
 //
-// La nsec del mantenedor se lee del entorno y nunca se imprime. Las claves de
-// los tres árbitros de demo son reproducibles a propósito (ver
-// src/constants/arbiters.ts): este panel sirve para el tutorial y para probar
-// el flujo, no para proteger sats reales.
+// Con el panel de demostración (solo mutinynet / tutorial):
+//   ARBITER_LIST_NSEC=nsec1... node scripts/publish-arbiters.mjs --version 2
+//
+// Opciones:
+//   --file <ruta.json>   lee 3 árbitros reales [{ name, npub | pubkey, arkadePubkey }]
+//   --version <entero>   versión estrictamente mayor que la anterior (por defecto 2)
+//   --relay wss://...    añade un relay adicional (repetible)
+//   --dry-run            no publica, solo imprime los eventos que firmaría
+//
+// La nsec del mantenedor se lee del entorno y nunca se imprime.
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { schnorr } from '@noble/curves/secp256k1.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { SimplePool, finalizeEvent, getPublicKey, nip19 } from 'nostr-tools';
 
 const DEFAULT_RELAYS = [
@@ -27,11 +35,14 @@ const NETWORK = 'mutinynet';
 const NAMES = ['Braulio', 'Ana', 'Carmen'];
 /** Orden de las claves en src/constants/arbiters.ts (ascendente). */
 const DEMO_INDEX = [2, 1, 3];
+const HEX64 = /^[0-9a-f]{64}$/;
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes('--dry-run');
 const versionIndex = argv.indexOf('--version');
 const version = versionIndex >= 0 ? Number(argv[versionIndex + 1]) : 2;
+const fileIndex = argv.indexOf('--file');
+const membersFile = fileIndex >= 0 ? argv[fileIndex + 1] : null;
 const extraRelays = argv
   .map((value, index) => (value === '--relay' ? argv[index + 1] : null))
   .filter(Boolean);
@@ -47,7 +58,7 @@ function readMaintainerSecret() {
   const raw = process.env.ARBITER_LIST_NSEC?.trim();
   if (!raw) {
     console.error(
-      'Falta ARBITER_LIST_NSEC. Ejemplo: ARBITER_LIST_NSEC=nsec1... node scripts/publish-arbiters.mjs'
+      'Falta ARBITER_LIST_NSEC. Ejemplo: ARBITER_LIST_NSEC=nsec1... node scripts/publish-arbiters.mjs --file arbitros.json --version 2'
     );
     process.exit(1);
   }
@@ -61,6 +72,51 @@ function readMaintainerSecret() {
   }
 }
 
+function parseNostrPubkey(raw, label) {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error(`Falta npub/pubkey para ${label}.`);
+  }
+  const value = raw.trim();
+  if (HEX64.test(value)) return value;
+  if (value.startsWith('npub1')) {
+    const decoded = nip19.decode(value);
+    if (decoded.type === 'npub' && typeof decoded.data === 'string') {
+      return decoded.data;
+    }
+  }
+  throw new Error(`npub/pubkey inválido para ${label}: ${value}`);
+}
+
+function loadMembersFromFile(path) {
+  const raw = JSON.parse(readFileSync(path, 'utf8'));
+  const list = Array.isArray(raw) ? raw : raw?.members;
+  if (!Array.isArray(list) || list.length !== 3) {
+    throw new Error('El archivo debe contener exactamente 3 árbitros.');
+  }
+  const members = list.map((item, idx) => {
+    const label = `árbitro #${idx + 1}`;
+    const name = typeof item?.name === 'string' ? item.name.trim() : '';
+    if (!name || name.length > 32) {
+      throw new Error(`Nombre inválido para ${label} (1–32 caracteres).`);
+    }
+    const pubkey = parseNostrPubkey(item.npub ?? item.pubkey, name);
+    const arkadePubkey =
+      typeof item.arkadePubkey === 'string' ? item.arkadePubkey.trim().toLowerCase() : '';
+    if (!HEX64.test(arkadePubkey)) {
+      throw new Error(`arkadePubkey inválida (64 hex) para ${name}.`);
+    }
+    return { pubkey, arkadePubkey, name };
+  });
+
+  if (new Set(members.map(m => m.pubkey)).size !== 3) {
+    throw new Error('Los 3 árbitros deben tener npubs distintas.');
+  }
+  if (new Set(members.map(m => m.arkadePubkey)).size !== 3) {
+    throw new Error('Los 3 árbitros deben tener arkadePubkeys distintas.');
+  }
+  return members.sort((a, b) => (a.arkadePubkey < b.arkadePubkey ? -1 : 1));
+}
+
 /** Las tres claves de demo: sha256("arkade-p2p:demo-arbiter:v1:<n>"). */
 function demoSecrets() {
   return DEMO_INDEX.map(index =>
@@ -72,8 +128,12 @@ function demoSecrets() {
   );
 }
 
-function attestation(secret, createdAt) {
+function demoAttestation(secret, createdAt) {
   const pubkey = getPublicKey(secret);
+  const digest = createHash('sha256')
+    .update(`arkade-p2p:arbiter-bind:${pubkey}:${NETWORK}`)
+    .digest();
+  const arkadeSignature = bytesToHex(schnorr.sign(digest, secret));
   return finalizeEvent(
     {
       kind: ATTESTATION_KIND,
@@ -83,6 +143,7 @@ function attestation(secret, createdAt) {
         network: NETWORK,
         since: createdAt,
         statement: 'Actúo como árbitro de arkade-p2p en mutinynet.',
+        arkadeSignature,
       }),
       tags: [
         ['d', pubkey],
@@ -131,21 +192,31 @@ async function publish(events) {
 }
 
 const createdAt = Math.floor(Date.now() / 1000);
-const secrets = demoSecrets();
-const attestations = secrets.map(secret => attestation(secret, createdAt));
-const members = secrets.map((secret, index) => {
-  const pubkey = getPublicKey(secret);
-  return { pubkey, arkadePubkey: pubkey, name: NAMES[index] };
-});
+let attestations = [];
+let members;
+
+if (membersFile) {
+  members = loadMembersFromFile(membersFile);
+} else {
+  const secrets = demoSecrets();
+  attestations = secrets.map(secret => demoAttestation(secret, createdAt));
+  members = secrets.map((secret, index) => {
+    const pubkey = getPublicKey(secret);
+    return { pubkey, arkadePubkey: pubkey, name: NAMES[index] };
+  });
+}
+
 const list = arbiterList(
   members,
   readMaintainerSecret(),
   Math.max(createdAt, ...attestations.map(event => event.created_at))
 );
 
-console.log(`Panel v${version} con ${members.length} árbitros:`);
+console.log(`Panel v${version} (${membersFile ? membersFile : 'demo'}) con ${members.length} árbitros:`);
 for (const member of members) {
-  console.log(`  ${member.name}: ${nip19.npubEncode(member.pubkey)}`);
+  console.log(
+    `  ${member.name}: ${nip19.npubEncode(member.pubkey)} (arkade: ${member.arkadePubkey.slice(0, 12)}…)`
+  );
 }
 console.log(`Lista ${list.id.slice(0, 16)}…`);
 

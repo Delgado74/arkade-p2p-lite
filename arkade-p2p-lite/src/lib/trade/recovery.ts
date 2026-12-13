@@ -19,15 +19,17 @@ import { isTerminal } from './state';
 export type RecoverySummary = {
   checked: number;
   funded: number;
+  /** Comercios en funded/fiat_sent cuya salida ya no existe en el índice (gasto sin DM). */
+  spentUnknown: number;
   mismatched: number;
   errors: string[];
 };
 
 /**
- * Sólo auto-corrige `escrow_derived -> funded`: es seguro y observable en el
- * índice. Una salida ausente en `funded`/`fiat_sent` no se interpreta como
- * liberación o cancelación porque el índice no dice cuál ganó; ese estado lo
- * confirman los DM y las txids.
+ * Auto-corrige `escrow_derived -> funded` cuando el índice muestra la salida
+ * exacta. Si un comercio en `funded`/`fiat_sent` ya no tiene la salida, no se
+ * adivina si ganó `complete`, `resolve*` o `cancel`, pero se contabiliza en
+ * `spentUnknown` para que la UI avise al usuario.
  */
 export async function reconcileTrades(
   ctx: TradeContext
@@ -35,6 +37,7 @@ export async function reconcileTrades(
   const summary: RecoverySummary = {
     checked: 0,
     funded: 0,
+    spentUnknown: 0,
     mismatched: 0,
     errors: [],
   };
@@ -59,19 +62,25 @@ export async function reconcileTrades(
         continue;
       }
 
-      if (trade.status !== 'escrow_derived') continue;
+      if (trade.status === 'escrow_derived') {
+        const outputs = await readEscrowOutputs(ctx.client, stored.agreement);
+        const output = selectExactOutput(outputs, stored.agreement.sats);
+        if (!output) continue;
 
-      const outputs = await readEscrowOutputs(ctx.client, stored.agreement);
-      const output = selectExactOutput(outputs, stored.agreement.sats);
-      if (!output) continue;
-
-      const stamp = nowIso();
-      await updateTrade(ctx.db, trade.id, {
-        status: 'funded',
-        fundingTxid: trade.fundingTxid ?? output.txid,
-        fundedAt: trade.fundedAt ?? stamp,
-      });
-      summary.funded += 1;
+        const stamp = nowIso();
+        await updateTrade(ctx.db, trade.id, {
+          status: 'funded',
+          fundingTxid: trade.fundingTxid ?? output.txid,
+          fundedAt: trade.fundedAt ?? stamp,
+        });
+        summary.funded += 1;
+      } else if (trade.status === 'funded' || trade.status === 'fiat_sent') {
+        const outputs = await readEscrowOutputs(ctx.client, stored.agreement);
+        const output = selectExactOutput(outputs, stored.agreement.sats);
+        if (!output) {
+          summary.spentUnknown += 1;
+        }
+      }
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Error desconocido.';
