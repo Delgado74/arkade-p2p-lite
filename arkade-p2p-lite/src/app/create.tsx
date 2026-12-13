@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import {
   Button,
   Card,
   ErrorText,
-  Field,
   Label,
   Muted,
+  PasswordField,
   Screen,
   Subtitle,
   Title,
@@ -29,7 +29,6 @@ export default function CreateWalletScreen() {
   const [passphrase, setPassphrase] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [useBiometrics, setUseBiometrics] = useState(false);
-  const [backupConfirmed, setBackupConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,17 +44,13 @@ export default function CreateWalletScreen() {
       setError('Las passphrases no coinciden.');
       return;
     }
-    if (!backupConfirmed) {
-      setError('Confirma que guardaste la frase antes de continuar.');
-      return;
-    }
     setBusy(true);
     try {
       await setupWallet({
         mnemonic,
         passphrase,
         useBiometrics,
-        backupConfirmed: true,
+        backupConfirmed: false,
       });
       router.replace('/');
     } catch (caught) {
@@ -69,46 +64,28 @@ export default function CreateWalletScreen() {
     <Screen>
       <Title>Nueva billetera</Title>
       <Subtitle>
-        Esta frase es la única forma de recuperar tus sats. Escríbela en papel y
-        guárdala fuera del teléfono. Nunca la compartas.
+        Crea una passphrase para cifrar tu billetera en este dispositivo. Podrás
+        ver y respaldar tu frase de recuperación (seed) y tu nsec en la sección
+        Cuenta introduciendo esta passphrase.
       </Subtitle>
       <TestnetBanner />
 
       <Card>
-        <Label>Frase de recuperación (12 palabras)</Label>
-        <Text style={styles.mnemonic}>{mnemonic}</Text>
-        <Muted>
-          La app no puede recuperarla por ti. Si la pierdes, pierdes el acceso.
-        </Muted>
-      </Card>
-
-      <View style={styles.checkRow}>
-        <Switch
-          value={backupConfirmed}
-          onValueChange={setBackupConfirmed}
-          trackColor={{ false: colors.border, true: colors.accent }}
-        />
-        <Muted>Guardé la frase en un lugar seguro y sin conexión.</Muted>
-      </View>
-
-      <Card>
         <Label>Passphrase de la billetera</Label>
-        <Field
+        <PasswordField
           value={passphrase}
           onChangeText={setPassphrase}
           placeholder={`Mínimo ${MIN_PASSPHRASE_LENGTH} caracteres`}
-          secureTextEntry
         />
         <Label>Repite la passphrase</Label>
-        <Field
+        <PasswordField
           value={confirmation}
           onChangeText={setConfirmation}
           placeholder="Repite la passphrase"
-          secureTextEntry
         />
         <Muted>
-          La passphrase cifra la frase en el Keystore de Android. No se puede
-          recuperar si la olvidas.
+          La passphrase cifra la semilla en el Keystore de Android y se pedirá
+          para revelar tu seed o tu nsec. No se puede recuperar si la olvidas.
         </Muted>
       </Card>
 
@@ -131,12 +108,5 @@ export default function CreateWalletScreen() {
 }
 
 const styles = StyleSheet.create({
-  mnemonic: {
-    color: colors.text,
-    fontSize: 17,
-    lineHeight: 28,
-    fontWeight: '600',
-    letterSpacing: 0.3,
-  },
   checkRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
 });

@@ -7,6 +7,7 @@ import {
   Field,
   Label,
   Muted,
+  PasswordField,
   Screen,
   Subtitle,
   Title,
@@ -76,18 +77,16 @@ export default function RestoreWalletScreen() {
 
       <Card>
         <Label>Nueva passphrase</Label>
-        <Field
+        <PasswordField
           value={passphrase}
           onChangeText={setPassphrase}
           placeholder={`Mínimo ${MIN_PASSPHRASE_LENGTH} caracteres`}
-          secureTextEntry
         />
         <Label>Repite la passphrase</Label>
-        <Field
+        <PasswordField
           value={confirmation}
           onChangeText={setConfirmation}
           placeholder="Repite la passphrase"
-          secureTextEntry
         />
         <Muted>
           La passphrase protege la semilla en este dispositivo. No hay

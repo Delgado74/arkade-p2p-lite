@@ -2,7 +2,7 @@
  * Componentes visuales mínimos. No usan WebView ni HTML: solo primitivas de
  * React Native, para que ningún secreto toque un motor de navegador.
  */
-import { useRef, type ElementRef, type ReactNode } from 'react';
+import { useRef, useState, type ElementRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -135,6 +135,36 @@ export function Field({ style, ...props }: TextInputProps) {
   );
 }
 
+/** Campo de contraseña/passphrase con botón para mostrar u ocultar el texto. */
+export function PasswordField({
+  style,
+  ...props
+}: Omit<TextInputProps, 'secureTextEntry'>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <View style={styles.passwordRow}>
+      <TextInput
+        placeholderTextColor={colors.muted}
+        selectionColor={colors.accent}
+        cursorColor={colors.accent}
+        {...props}
+        secureTextEntry={!visible}
+        style={[styles.input, styles.passwordInput, style]}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={visible ? 'Ocultar passphrase' : 'Mostrar passphrase'}
+        onPress={() => setVisible(prev => !prev)}
+        style={styles.eyeButton}
+      >
+        <Text style={styles.eyeLabel}>{visible ? 'Ocultar' : 'Mostrar'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function Button({
   label,
   onPress,
@@ -244,6 +274,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 15,
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  passwordInput: {
+    flex: 1,
+  },
+  eyeButton: {
+    backgroundColor: colors.cardAlt,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  eyeLabel: {
+    color: colors.accent,
+    fontSize: 13,
+    fontWeight: '600',
   },
   button: {
     borderRadius: 12,

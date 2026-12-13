@@ -4,9 +4,9 @@ import {
   Button,
   Card,
   ErrorText,
-  Field,
   Label,
   Muted,
+  PasswordField,
   Screen,
   Subtitle,
   Title,
@@ -75,11 +75,10 @@ export default function UnlockScreen() {
 
       <Card>
         <Label>Passphrase</Label>
-        <Field
+        <PasswordField
           value={passphrase}
           onChangeText={setPassphrase}
           placeholder="Tu passphrase"
-          secureTextEntry
           onSubmitEditing={onUnlock}
         />
         <Muted>Tras varios minutos en segundo plano se bloquea sola.</Muted>
