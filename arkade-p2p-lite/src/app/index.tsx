@@ -20,6 +20,7 @@ import { listOrders } from '../lib/storage/repositories';
 import { ingestOrderEvents } from '../lib/trade/orders';
 import type { Order, Side } from '../lib/validation/schemas';
 import { errorMessage } from '../lib/errors';
+import { mark } from '../lib/perf';
 
 const SIDES = [
   { value: 'sell' as const, label: 'VENDEN' },
@@ -28,12 +29,21 @@ const SIDES = [
 
 export default function OrderBookScreen() {
   const router = useRouter();
-  const { status, hasWallet, wallet, nostr, connectionError } = useSession();
+  const {
+    status,
+    hasWallet,
+    wallet,
+    nostr,
+    arkade,
+    connectionError,
+    reconnectArkade,
+  } = useSession();
   const [orders, setOrders] = useState<Order[]>([]);
   const [sideFilter, setSideFilter] = useState<Side>('sell');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const events = useRef(new Map<string, unknown>());
+  const firstIngest = useRef(true);
 
   const refresh = useCallback(async () => {
     const db = await getExecutor();
@@ -59,7 +69,16 @@ export default function OrderBookScreen() {
     const ingest = async () => {
       try {
         const db = await getExecutor();
-        await ingestOrderEvents(db, [...events.current.values()]);
+        const result = await ingestOrderEvents(db, [
+          ...events.current.values(),
+        ]);
+        if (firstIngest.current) {
+          firstIngest.current = false;
+          mark('orders:first-ingest', {
+            events: events.current.size,
+            orders: result.orders.length,
+          });
+        }
         if (active) await refresh();
       } catch (caught) {
         if (active) setError(errorMessage(caught));
@@ -140,10 +159,19 @@ export default function OrderBookScreen() {
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       {connectionError ? (
-        <ErrorText>
-          Sin conexión con el operador: {connectionError}. Puedes seguir viendo
-          órdenes guardadas.
-        </ErrorText>
+        <Card>
+          <ErrorText>
+            Sin conexión con el operador: {connectionError}. Puedes seguir viendo
+            órdenes guardadas.
+          </ErrorText>
+          <Button
+            label="Reintentar conexión"
+            variant="secondary"
+            onPress={() => void reconnectArkade()}
+          />
+        </Card>
+      ) : !arkade ? (
+        <Muted>Conectando con el operador de mutinynet…</Muted>
       ) : null}
 
       <Choice options={SIDES} value={sideFilter} onChange={setSideFilter} />

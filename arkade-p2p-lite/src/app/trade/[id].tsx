@@ -69,6 +69,8 @@ export default function TradeScreen() {
     arkade,
     address,
     settings,
+    connectionError,
+    reconnectArkade,
     syncError,
   } = useSession();
   const [order, setOrder] = useState<Order | null>(null);
@@ -163,8 +165,16 @@ export default function TradeScreen() {
   }, [sessionStatus, terminal, load]);
 
   const buildContext = useCallback(async (): Promise<TradeContext | null> => {
-    if (!wallet || !nostr || !arkade) {
-      setError('Necesitas conexión con el operador de mutinynet.');
+    if (!wallet || !nostr) {
+      setError('La sesión todavía no está lista.');
+      return null;
+    }
+    if (!arkade) {
+      setError(
+        connectionError
+          ? 'Sin conexión con el operador de mutinynet.'
+          : 'Conectando con el operador de mutinynet…'
+      );
       return null;
     }
     const db = await getExecutor();
@@ -177,7 +187,7 @@ export default function TradeScreen() {
       settings,
       arkadeWallet: arkade.wallet,
     };
-  }, [wallet, nostr, arkade, address, settings]);
+  }, [wallet, nostr, arkade, address, settings, connectionError]);
 
   // Comprueba el fondeo externo en segundo plano; ambos roles deben verlo
   // aunque el DM de aviso se pierda.
@@ -469,6 +479,25 @@ export default function TradeScreen() {
           : 'Vas a tomar esta orden. Primero se derivan los términos del escrow; todavía no se mueve ningún sat.'}
       </Subtitle>
       <TestnetBanner />
+
+      {!arkade ? (
+        <Card>
+          {connectionError ? (
+            <>
+              <ErrorText>
+                Sin conexión con el operador: {connectionError}.
+              </ErrorText>
+              <Button
+                label="Reintentar conexión"
+                variant="secondary"
+                onPress={() => void reconnectArkade()}
+              />
+            </>
+          ) : (
+            <Muted>Conectando con el operador de mutinynet…</Muted>
+          )}
+        </Card>
+      ) : null}
 
       {syncError ? (
         <ErrorText>Aviso de la contraparte: {syncError}</ErrorText>

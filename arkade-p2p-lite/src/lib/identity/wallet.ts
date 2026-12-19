@@ -19,6 +19,7 @@ import {
 import { toHex } from '../crypto/hash';
 import type { SqlExecutor } from '../storage/migrations';
 import { nowIso } from '../storage/repositories';
+import { mark, now } from '../perf';
 
 export type UnlockedWallet = {
   mnemonic: string;
@@ -39,10 +40,12 @@ export type WalletProfile = {
 export async function walletFromMnemonic(
   mnemonic: string
 ): Promise<UnlockedWallet> {
+  const startedAt = now();
   const phrase = normalizeMnemonic(mnemonic);
   const nostr = nostrIdentityFromMnemonic(phrase);
   const arkade = arkadeIdentityFromMnemonic(phrase);
   const arkadePubkey = toHex(await arkade.xOnlyPublicKey());
+  mark('identity:derived', { ms: Math.round(now() - startedAt) });
   return { mnemonic: phrase, nostr, arkade, arkadePubkey };
 }
 

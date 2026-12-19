@@ -16,6 +16,7 @@ import {
 import { NETWORK } from '../../constants/network';
 import { assertSupportedNetwork } from '../networkGuard';
 import { getSdkExecutor } from '../storage/db';
+import { mark } from '../perf';
 
 export type ArkadeSession = {
   wallet: Wallet;
@@ -54,13 +55,16 @@ export async function openArkadeSession(
     // Sin liquidación automática en v0.1: el usuario controla cada paso.
     settlementConfig: false,
   });
+  mark('arkade:wallet:created');
 
   const contractManager = await wallet.getContractManager();
+  mark('arkade:contract-manager');
   const client = await Arkade.connect({
     service,
     identity,
     contractManager,
   });
+  mark('arkade:connected');
 
   return {
     wallet,
